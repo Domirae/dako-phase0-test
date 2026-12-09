@@ -54,7 +54,12 @@ def main():
             page.set_viewport_size({"width": width, "height": 850})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {width}"
         page.set_viewport_size({"width": 375, "height": 850})
+        page.locator('.bottom-nav button[data-tab="comments"]').click()
+        expect(page.locator("#commentsHeading")).to_be_visible()
+        page.locator('.bottom-nav button[data-tab="home"]').click()
+        expect(page.locator("#mainNav")).to_be_hidden()
         page.locator("#menuToggle").click()
+        expect(page.locator("#mainNav")).to_be_visible()
         page.locator('#mainNav button[data-tab="comments"]').click()
         assert page.locator("#commentsHeading").evaluate("el => el === document.activeElement")
         assert page.locator(".filter-chips button").count() == 4

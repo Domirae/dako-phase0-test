@@ -553,10 +553,11 @@ function closeMenuOnEscape(event) {
 }
 
 function onDocumentClick(event) {
+  const path = event.composedPath();
   if (
     menuOpen.value
-    && !event.target.closest('#mainNav')
-    && !event.target.closest('#menuToggle')
+    && !path.includes(document.getElementById('mainNav'))
+    && !path.includes(document.getElementById('menuToggle'))
   ) {
     menuOpen.value = false;
   }
@@ -707,7 +708,8 @@ onUnmounted(() => {
       aria-controls="mainNav"
       @click="menuOpen = !menuOpen"
     >
-      <span aria-hidden="true">{{ menuOpen ? '×' : '☰' }}</span>
+      <svg v-if="!menuOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">잇</span>
@@ -722,19 +724,32 @@ onUnmounted(() => {
     </div>
 
     <section v-show="currentTab === 'home'" id="home">
-      <div class="card">
+      <div class="home-summary">
         <div class="card-heading">
           <div>
             <span class="eyebrow">{{ todayLabel }}</span>
             <h2 tabindex="-1">오늘의 소통</h2>
           </div>
-          <button id="sync" type="button" :disabled="busy" @click="run(sync)">불러오기</button>
+          <p class="home-intro">한 번의 답장으로, 대화를 이어가요.</p>
+          <button id="sync" type="button" :disabled="busy" @click="run(sync)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
+            {{ busy ? '불러오는 중' : '불러오기' }}
+          </button>
         </div>
-        <div class="stats">
-          <div><strong>{{ pendingCount }}</strong><small>미답변 후보</small></div>
-          <div><strong>{{ contactsCount }}</strong><small>맞소통 대기</small></div>
+        <div class="summary-panel">
+          <div class="summary-label">
+            <span class="summary-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3-.5L4 20l1.2-4A8 8 0 1 1 20 11.5Z"/><path d="M8 11.5h8"/></svg>
+            </span>
+            <span>지금 이어갈 대화</span>
+          </div>
+          <div class="stats">
+            <div><strong>{{ pendingCount }}</strong><small>미답변 후보</small></div>
+            <div><strong>{{ contactsCount }}</strong><small>맞소통 대기</small></div>
+          </div>
+          <button class="summary-link" type="button" @click="openTab('comments')">댓글 확인하기 <span aria-hidden="true">→</span></button>
         </div>
-        <p class="hint">Instagram 데이터를 직접 읽어옵니다. 답글은 개별 확인 후 등록합니다.</p>
+        <p class="hint summary-hint">최근 게시물 10개의 댓글을 기준으로 보여드려요.</p>
       </div>
       <div class="recent-section">
         <div class="section-heading">
@@ -756,9 +771,10 @@ onUnmounted(() => {
           </li>
         </ul>
       </div>
-      <div class="card">
+      <div class="card connection-card">
         <h2>연결 상태</h2>
         <p>{{ stateText }}</p>
+        <button class="text-button" type="button" @click="openTab('settings')">연결 설정</button>
       </div>
     </section>
 
@@ -837,7 +853,7 @@ onUnmounted(() => {
             target="_blank"
             rel="noopener noreferrer"
           >내 게시글 보러 가기 ↗</a>
-          <div class="field-caption">답장 작성</div>
+          <div class="field-caption">답장 작성 <span>내 말투를 담아 자유롭게 작성해요</span></div>
           <textarea
             :ref="(element) => setReplyInput(comment.id, element)"
             v-model="comment.draft"
@@ -855,7 +871,7 @@ onUnmounted(() => {
               @click="insertEmoji(comment, emoji)"
             >{{ emoji }}</button>
           </div>
-          <button type="button" :disabled="busy" @click="run(() => generateComment(comment))">
+          <button class="ai-button" type="button" :disabled="busy" @click="run(() => generateComment(comment))">
             ✦ AI 답글 만들기
           </button>
           <template v-if="comment.sendLock">
@@ -949,6 +965,7 @@ onUnmounted(() => {
                 ? '맞소통 완료됨'
                 : '직접 등록 후 완료' }}</button>
             </div>
+            <p class="hint">댓글은 Instagram에서 직접 등록한 뒤 완료로 표시해 주세요.</p>
           </div>
         </article>
       </div>
@@ -1029,10 +1046,10 @@ onUnmounted(() => {
   <nav id="mainNav" aria-label="주요 메뉴" :hidden="!menuOpen">
     <button
       v-for="tab in [
-        { id: 'home', icon: '⌂', label: '홈' },
-        { id: 'comments', icon: '◌', label: '댓글' },
-        { id: 'history', icon: '▤', label: '기록' },
-        { id: 'settings', icon: '⚙', label: '설정' },
+        { id: 'home', label: '홈' },
+        { id: 'comments', label: '댓글' },
+        { id: 'history', label: '기록' },
+        { id: 'settings', label: '설정' },
       ]"
       :key="tab.id"
       type="button"
@@ -1040,17 +1057,20 @@ onUnmounted(() => {
       :aria-current="currentTab === tab.id ? 'page' : null"
       @click="openTab(tab.id)"
     >
-      <span aria-hidden="true">{{ tab.icon }}</span>{{ tab.label }}
+      {{ tab.label }}
     </button>
   </nav>
   <nav class="bottom-nav" aria-label="하단 메뉴">
     <button v-for="tab in [
-      { id: 'home', icon: '⌂', label: '홈' },
-      { id: 'comments', icon: '◌', label: '댓글' },
-      { id: 'history', icon: '◷', label: '기록' },
+      { id: 'home', label: '홈' },
+      { id: 'comments', label: '댓글' },
+      { id: 'history', label: '기록' },
     ]" :key="tab.id" type="button" :data-tab="tab.id"
       :aria-current="currentTab === tab.id ? 'page' : null" @click="openTab(tab.id)">
-      <span aria-hidden="true">{{ tab.icon }}</span>{{ tab.label }}
+      <svg v-if="tab.id === 'home'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-7h6v7"/></svg>
+      <svg v-else-if="tab.id === 'comments'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3-.5L4 20l1.2-4A8 8 0 1 1 20 11.5Z"/></svg>
+      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      {{ tab.label }}
     </button>
   </nav>
 </template>
