@@ -1,7 +1,7 @@
 const META_API = 'https://graph.facebook.com/v27.0/';
 const GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/';
 
-export async function request(url, options = {}) {
+export async function request(url, options = {}, service = '') {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60_000);
 
@@ -38,7 +38,14 @@ export async function request(url, options = {}) {
       const code = Number.isInteger(result.error?.code)
         ? `, 코드 ${result.error.code}${Number.isInteger(result.error?.error_subcode) ? `/${result.error.error_subcode}` : ''}`
         : '';
-      throw new Error(`요청 실패: HTTP ${response.status}${code}. 연결과 권한 또는 사용 한도를 확인해 주세요.`);
+      const label = service ? `${service} ` : '';
+      if (response.status === 402) {
+        throw new Error(`${label}결제가 필요합니다(HTTP 402). 결제 설정이나 남은 크레딧을 확인해 주세요.`);
+      }
+      if (response.status === 429) {
+        throw new Error(`${label}사용 한도를 초과했습니다(HTTP 429). 잠시 후 다시 시도해 주세요.`);
+      }
+      throw new Error(`${label}요청 실패: HTTP ${response.status}${code}. 연결과 권한 또는 사용 한도를 확인해 주세요.`);
     }
 
     return result;
@@ -59,7 +66,7 @@ export function createMetaClient(getCredentials) {
         ...options.headers,
         Authorization: `Bearer ${token}`,
       },
-    });
+    }, 'Instagram');
   }
 
   async function allPages(path, params = {}, maxPages = 100) {
@@ -97,7 +104,7 @@ export function createGeminiClient(getCredentials) {
         'x-goog-api-key': key,
       },
       body: JSON.stringify({ contents: [{ parts }] }),
-    });
+    }, 'Gemini');
     const answer = result.candidates?.[0]?.content?.parts
       ?.filter((part) => !part.thought)
       .map((part) => part.text || '')
