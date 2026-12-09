@@ -1036,9 +1036,7 @@ onUnmounted(() => {
     <section v-show="currentTab === 'comments'" id="comments">
       <Transition name="pop">
       <div v-show="!commentDetail" class="comments-list-view">
-      <h2 id="commentsHeading" class="large-title" tabindex="-1">
-        <img :src="`${BASE_URL}icons/icon.svg`" alt="" width="32" height="32">댓글
-      </h2>
+      <h2 id="commentsHeading" class="large-title" tabindex="-1">댓글</h2>
       <div class="filter-chips segmented" aria-label="댓글 상태" :style="{ '--seg-index': filterIndex, '--seg-count': COMMENT_FILTERS.length }">
         <span class="segmented-thumb" aria-hidden="true"></span>
         <button v-for="filter in COMMENT_FILTERS" :key="filter.value" type="button" :aria-pressed="commentFilter === filter.value"

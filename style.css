@@ -454,7 +454,6 @@ button.is-confirmed { background: #e0f1ff; color: #00376b; }
 /* Comment inbox (iOS Messages-inspired). */
 .comments-list-view { padding-top: 14px; }
 .comments-list-view > h2.large-title { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-size: 32px; font-weight: 800; letter-spacing: -.03em; }
-.large-title img { width: 32px; height: 32px; border-radius: 9px; }
 .filter-chips.segmented {
   position: relative; display: grid; grid-template-columns: repeat(var(--seg-count, 4), 1fr); gap: 0; overflow: visible;
   padding: 2px; border-radius: 10px; background: #efefef;
