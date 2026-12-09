@@ -44,6 +44,8 @@ def main():
         ))
         page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
         assert page.title() == "잇답"
+        assert page.locator(".bottom-nav").is_visible()
+        assert page.locator(".recent-section").is_visible()
         assert "'unsafe-inline'" not in page.locator(
             'meta[http-equiv="Content-Security-Policy"]'
         ).get_attribute("content")
@@ -53,41 +55,54 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {width}"
         page.set_viewport_size({"width": 375, "height": 850})
         page.locator("#menuToggle").click()
-        page.locator('nav button[data-tab="comments"]').click()
-        assert page.locator("#comments h2").evaluate("el => el === document.activeElement")
+        page.locator('#mainNav button[data-tab="comments"]').click()
+        assert page.locator("#commentsHeading").evaluate("el => el === document.activeElement")
+        assert page.locator(".filter-chips button").count() == 4
+        assert page.locator(".filter-chips button[aria-pressed=true]").count() == 1
+        page.get_by_label("댓글 검색").fill("찾을 수 없는 댓글")
+        assert page.locator(".comments-list-view .comment-row").count() == 0
+        page.get_by_label("댓글 검색").fill("")
+        assert page.locator(".comments-list-view .comment-row").count() == 1
+        page.locator(".comments-list-view .comment-row").click()
+        assert page.get_by_role("heading", name="댓글 상세").is_visible()
+        page.go_back()
+        assert page.locator(".comments-list-view").is_visible()
+        page.locator(".comments-list-view .comment-row").click()
         assert page.get_by_label("내 답글").input_value() == "기존 초안"
-        page.get_by_text("AI 답글 만들기").click()
+        assert page.get_by_text("그다음, 맞소통").is_visible()
+        page.get_by_label("최신 게시물 설명").fill("따뜻한 거실 사진")
+        page.locator(".engagement").get_by_role("button", name="맞소통 댓글 만들기").click()
+        expect(page.get_by_label("맞소통 댓글")).to_have_value("감사합니다!")
+        page.locator(".comment-card > button").nth(0).click()
         expect(page.get_by_label("내 답글")).to_have_value("감사합니다!")
-        page.get_by_text("확인 후 Instagram에 등록").click()
+        page.locator(".comment-card > button").nth(1).click()
         page.get_by_text("등록 및 재조회 확인됨").wait_for()
         assert posts == [{"message": "감사합니다!"}]
         page.locator("#menuToggle").click()
-        page.locator('nav button[data-tab="history"]').click()
+        page.locator('#mainNav button[data-tab="history"]').click()
         assert page.get_by_text("Instagram 재조회 확인").is_visible()
         stored = page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1'))")
         assert stored["comments"][0]["sendLock"]["state"] == "confirmed"
         assert stored["history"][0]["replyId"] == "900"
         page.locator("#menuToggle").click()
-        page.locator('nav button[data-tab="home"]').click()
-        page.get_by_text("댓글 불러오기").click()
+        page.locator('#mainNav button[data-tab="home"]').click()
+        page.locator("#sync").click()
         expect(page.locator("#notice")).to_contain_text("완료했습니다")
         assert page.locator(".stats strong").first.inner_text() == "0"
         page.locator("#menuToggle").click()
-        page.locator('nav button[data-tab="comments"]').click()
-        page.get_by_label("댓글 상태").select_option("all")
+        page.locator('#mainNav button[data-tab="comments"]').click()
+        page.locator(".filter-chips button").first.click()
+        page.locator(".comments-list-view .comment-row").click()
         assert page.locator("#commentList").get_by_text("답변 있음").is_visible()
+        assert page.locator('#mainNav button[data-tab="contacts"]').count() == 0
         page.locator("#menuToggle").click()
-        page.locator('nav button[data-tab="contacts"]').click()
-        page.get_by_label("소통할 계정").select_option("friend")
-        assert page.get_by_text("Instagram 프로필 열기").is_visible()
-        page.locator("#menuToggle").click()
-        page.locator('nav button[data-tab="settings"]').click()
+        page.locator('#mainNav button[data-tab="settings"]').click()
         assert page.get_by_label("Instagram 계정 숫자 ID").input_value() == "123"
         page.locator("#menuToggle").click()
         page.keyboard.press("Escape")
         assert page.locator("#mainNav").is_hidden()
         assert not errors, errors
-        print("PASS: persisted state, responsive layouts, navigation, AI, publication, verification, sync, contacts")
+        print("PASS: persisted state, responsive layouts, navigation, AI, publication, verification, sync, inline engagement")
         context.close()
 
         lock_context = browser.new_context()
@@ -111,8 +126,9 @@ def main():
         ))
         lock_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
         lock_page.locator("#menuToggle").click()
-        lock_page.locator('nav button[data-tab="comments"]').click()
-        lock_page.get_by_text("확인 후 Instagram에 등록").click()
+        lock_page.locator('#mainNav button[data-tab="comments"]').click()
+        lock_page.locator(".comments-list-view .comment-row").click()
+        lock_page.locator(".comment-card > button").nth(1).click()
         expect(lock_page.get_by_text("Instagram에서 확인함 · 잠금 해제")).to_be_visible()
         assert len(attempted_posts) == 1
         assert lock_page.evaluate(
