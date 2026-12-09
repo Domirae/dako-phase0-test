@@ -1161,7 +1161,7 @@ onUnmounted(() => {
               class="receipt"
               :class="{ 'confirmed-hint': comment.sendLock?.state === 'confirmed' || (!comment.sendLock && comment.status === '답변 있음') }"
             >
-              <template v-if="!comment.sendLock">인스타그램에 등록됨 · {{ displayTime(comment.replyTimestamp) }}</template>
+              <template v-if="!comment.sendLock">인스타그램에 등록됨{{ comment.replyTimestamp ? ` · ${displayTime(comment.replyTimestamp)}` : '' }}</template>
               <template v-else-if="comment.sendLock.state === 'confirmed'">✓ 등록 및 재조회 확인됨</template>
               <template v-else>등록 결과 확인 필요: Instagram에서 확인하세요. 중복 등록을 막고 있습니다.</template>
             </p>
