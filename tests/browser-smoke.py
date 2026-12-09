@@ -142,7 +142,7 @@ def main():
         page.locator('#mainNav button[data-tab="home"]').click()
         page.evaluate("""() => {
           const fetchOriginal = window.fetch;
-          window.fetch = (...args) => new Promise(resolve => setTimeout(resolve, 300))
+          window.fetch = (...args) => new Promise(resolve => setTimeout(resolve, 800))
             .then(() => fetchOriginal(...args));
         }""")
         page.locator("#sync").click()
@@ -292,6 +292,27 @@ def main():
         expect(swipe_page.locator(".state-pill.skipped")).to_have_text("넘김")
         swipe.close()
         print("PASS: swipe-to-skip, unread badge, dark mode")
+
+        manual = browser.new_context()
+        manual_page = manual.new_page()
+        manual_page.add_init_script(
+            """localStorage.setItem('dako-social-v1', JSON.stringify({
+              comments:[{id:'7', username:'visitor', text:'예뻐요', timestamp:'2026-01-02T10:00:00Z',
+                status:'답변 있음', replyText:'감사해요'}],
+              contacts:{}, history:[]
+            }));"""
+        )
+        manual_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+        manual_page.locator('.bottom-nav button[data-tab="comments"]').click()
+        manual_page.locator(".filter-chips button").first.click()
+        manual_page.locator(".comments-list-view .comment-row").click()
+        manual_page.get_by_role("button", name="직접 남겼어요").click()
+        confirm_sheet(manual_page, "남겼어요")
+        expect(manual_page.get_by_role("button", name="다음 댓글로")).to_be_visible()
+        stored = manual_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1'))")
+        assert stored["contacts"]["visitor"]["done"] is True
+        manual.close()
+        print("PASS: manual 답방 completion without AI draft")
 
         offline = browser.new_context()
         offline_page = offline.new_page()

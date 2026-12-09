@@ -665,13 +665,14 @@ async function copyText(value, id = '') {
 }
 
 async function completeContact(comment) {
-  const contact = data.contacts[comment.username.toLowerCase()];
-  if (!contact) return;
+  const key = comment.username.toLowerCase();
   if (!(await askConfirm({
     title: '답방을 완료할까요?',
     message: `@${comment.username}님의 게시물에 직접 댓글을 남겼을 때 완료로 표시해 주세요.`,
     confirmLabel: '남겼어요',
   }))) return;
+  data.contacts[key] ||= { name: comment.username, done: false };
+  const contact = data.contacts[key];
   contact.done = true;
   data.history.unshift({ date: new Date().toISOString(), name: comment.username });
   save();
@@ -1413,8 +1414,7 @@ onUnmounted(() => {
                 >{{ copiedId === comment.id ? '✓ 복사됨' : '복사' }}</button>
                 <button
                   type="button"
-                  class="primary"
-                  :disabled="!data.contacts[comment.username.toLowerCase()]"
+                  class="primary"
                   @click="completeContact(comment)"
                 >남겼어요 ✓</button>
               </template>
@@ -1424,6 +1424,10 @@ onUnmounted(() => {
                   :disabled="commentIndex >= sortedComments.length - 1"
                   @click="moveComment(1)"
                 >나중에</button>
+                <button
+                  type="button"
+                  @click="completeContact(comment)"
+                >직접 남겼어요 ✓</button>
                 <button
                   type="button"
                   class="primary"
