@@ -16,6 +16,8 @@ export default defineConfig({
   ],
   build: {
     outDir: 'dist',
+    // CSP font-src is 'self', so fonts must ship as files rather than inline data: URLs.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
