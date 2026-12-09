@@ -1,5 +1,8 @@
-const CACHE = 'dako-static-v7';
-const ASSETS = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest'];
+const CACHE = 'dako-static-v8';
+const ASSETS = [
+  './', './index.html', './style.css', './app.js', './manifest.webmanifest',
+  './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
