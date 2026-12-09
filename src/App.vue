@@ -51,6 +51,41 @@ const commentIndex = ref(0);
 const pinnedCommentId = ref(null);
 const replyInputElements = new Map();
 const engagementDrafts = reactive({});
+const TAB_ORDER = ['home', 'comments', 'history', 'settings'];
+const BOTTOM_TABS = ['home', 'comments', 'history'];
+const reducedMotion = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+const navDirection = ref(1);
+const indicatorIndex = ref(0);
+const cardMotion = ref('');
+const dragX = ref(0);
+const dragging = ref(false);
+const aiPending = ref('');
+const copiedId = ref('');
+let copiedTimer;
+
+function useCountUp(source) {
+  const shown = ref(reducedMotion?.matches ? source.value : 0);
+  let frame;
+  watch(source, (target) => {
+    cancelAnimationFrame(frame);
+    if (reducedMotion?.matches) {
+      shown.value = target;
+      return;
+    }
+    const from = shown.value;
+    const start = performance.now();
+    const step = (now) => {
+      const progress = Math.min((now - start) / 700, 1);
+      shown.value = Math.round(from + (target - from) * (1 - (1 - progress) ** 3));
+      if (progress < 1) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+  }, { immediate: true });
+  onUnmounted(() => cancelAnimationFrame(frame));
+  return shown;
+}
 
 const { meta, allPages } = createMetaClient(() => ({
   token: token.value,
@@ -108,9 +143,50 @@ const commentProgress = computed(() => (
     : '0%'
 ));
 
-watch(currentTab, (tab) => {
+const shownPending = useCountUp(pendingCount);
+const shownContacts = useCountUp(contactsCount);
+
+watch(currentTab, (tab, previous) => {
   document.body.dataset.tab = tab;
+  navDirection.value = TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(previous) ? 1 : -1;
+  if (BOTTOM_TABS.includes(tab)) indicatorIndex.value = BOTTOM_TABS.indexOf(tab);
 });
+
+function highlightField(element) {
+  if (!element?.animate || reducedMotion?.matches) return;
+  element.animate([
+    { boxShadow: '0 0 0 0 rgba(35, 109, 82, .32)', backgroundColor: '#eef7f0' },
+    { boxShadow: '0 0 0 10px rgba(35, 109, 82, 0)', backgroundColor: '#fff' },
+  ], { duration: 800, easing: 'cubic-bezier(.22, 1, .36, 1)' });
+}
+
+function revealText(write, text) {
+  const characters = Array.from(text);
+  if (reducedMotion?.matches || characters.length < 2) return;
+  const duration = Math.min(700, characters.length * 22);
+  const start = performance.now();
+  const step = (now) => {
+    const progress = Math.min((now - start) / duration, 1);
+    write(characters.slice(0, Math.ceil(characters.length * progress)).join(''));
+    if (progress < 1) requestAnimationFrame(step);
+  };
+  write('');
+  requestAnimationFrame(step);
+}
+
+async function runAi(id, action, read, write, selector) {
+  const before = read();
+  aiPending.value = id;
+  try {
+    await run(action);
+  } finally {
+    aiPending.value = '';
+  }
+  const after = read();
+  if (!after || after === before) return;
+  revealText(write, after);
+  nextTick(() => highlightField(document.querySelector(selector)));
+}
 
 function save() {
   try {
@@ -497,7 +573,7 @@ async function generateEngagement(comment) {
   showNotice('댓글을 만들었어요. 수정한 뒤 복사해 주세요.');
 }
 
-async function copyText(value) {
+async function copyText(value, id = '') {
   if (!value.trim()) {
     showNotice('복사할 댓글을 먼저 만들어 주세요.', true);
     return;
@@ -505,6 +581,9 @@ async function copyText(value) {
   try {
     await navigator.clipboard.writeText(value);
     showNotice('복사했어요. Instagram에서 직접 등록해 주세요.');
+    copiedId.value = id;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => { copiedId.value = ''; }, 1800);
   } catch {
     showNotice('댓글을 길게 눌러 직접 복사해 주세요.', true);
   }
@@ -546,6 +625,7 @@ function openComment(comment, fromHome = false) {
   }
   const index = sortedComments.value.findIndex((item) => item.id === comment.id);
   if (index < 0) return;
+  cardMotion.value = '';
   commentIndex.value = index;
   commentDetail.value = true;
   history.pushState({ itdapComment: true }, '');
@@ -653,6 +733,7 @@ function forgetKeys() {
 }
 
 function moveComment(direction) {
+  cardMotion.value = direction > 0 ? 'next' : 'prev';
   if (direction > 0 && pinnedCommentId.value) {
     const pinned = data.comments.find((comment) => comment.id === pinnedCommentId.value);
     const included = pinned
@@ -683,17 +764,52 @@ function onTouchStart(event) {
   }
 }
 
+function onTouchMove(event) {
+  const startX = Number(event.currentTarget.dataset.touchX);
+  const startY = Number(event.currentTarget.dataset.touchY);
+  if (!Number.isFinite(startX) || reducedMotion?.matches) return;
+  const deltaX = event.touches[0].clientX - startX;
+  const deltaY = event.touches[0].clientY - startY;
+  if (!dragging.value && (Math.abs(deltaX) < 10 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5)) return;
+  const atEdge = (deltaX > 0 && commentIndex.value === 0)
+    || (deltaX < 0 && commentIndex.value >= sortedComments.value.length - 1);
+  dragging.value = true;
+  dragX.value = deltaX * (atEdge ? 0.18 : 0.55);
+}
+
+function settleDrag(navigated) {
+  if (navigated) {
+    dragX.value = 0;
+    requestAnimationFrame(() => { dragging.value = false; });
+  } else {
+    dragging.value = false;
+    dragX.value = 0;
+  }
+}
+
 function onTouchEnd(event) {
   const startX = Number(event.currentTarget.dataset.touchX);
   const startY = Number(event.currentTarget.dataset.touchY);
   delete event.currentTarget.dataset.touchX;
   delete event.currentTarget.dataset.touchY;
-  if (!Number.isFinite(startX) || !event.changedTouches.length) return;
+  if (!Number.isFinite(startX) || !event.changedTouches.length) {
+    settleDrag(false);
+    return;
+  }
   const deltaX = event.changedTouches[0].clientX - startX;
   const deltaY = event.changedTouches[0].clientY - startY;
-  if (Math.abs(deltaX) < 70 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) return;
-  if (deltaX < 0 && commentIndex.value < sortedComments.value.length - 1) moveComment(1);
-  if (deltaX > 0 && commentIndex.value > 0) moveComment(-1);
+  let navigated = false;
+  if (Math.abs(deltaX) >= 70 && Math.abs(deltaX) >= Math.abs(deltaY) * 1.5) {
+    if (deltaX < 0 && commentIndex.value < sortedComments.value.length - 1) {
+      moveComment(1);
+      navigated = true;
+    }
+    if (deltaX > 0 && commentIndex.value > 0) {
+      moveComment(-1);
+      navigated = true;
+    }
+  }
+  settleDrag(navigated);
 }
 
 onMounted(() => {
@@ -715,6 +831,7 @@ onUnmounted(() => {
   window.removeEventListener('popstate', onHistoryChange);
   window.removeEventListener('pagehide', flushSave);
   clearTimeout(saveTimer);
+  clearTimeout(copiedTimer);
 });
 </script>
 
@@ -730,8 +847,8 @@ onUnmounted(() => {
       aria-controls="mainNav"
       @click="menuOpen = !menuOpen"
     >
-      <svg v-if="!menuOpen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      <svg v-if="!menuOpen" class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <svg v-else class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">잇</span>
@@ -740,25 +857,40 @@ onUnmounted(() => {
     <span class="header-account">@{{ OWN_ACCOUNT }}</span>
   </header>
 
-  <main id="mainContent">
+  <main id="mainContent" :style="{ '--nav-dir': navDirection }">
     <div id="notice" role="status" :class="{ error: notice.error }">
-      {{ notice.message }}
+      <Transition name="notice">
+        <p v-if="notice.message" :key="`${notice.error}-${notice.message}`" class="notice-message">{{ notice.message }}</p>
+      </Transition>
     </div>
+    <Transition name="sync">
     <div v-if="syncProgress.active" class="sync-progress" aria-label="댓글 업데이트 진행 상황">
       <div class="sync-progress-heading">
         <span class="sync-spinner" aria-hidden="true"></span>
-        <div><strong>댓글을 업데이트하고 있어요</strong><p>{{ syncProgress.phase }}</p></div>
+        <div>
+          <strong>댓글을 업데이트하고 있어요</strong>
+          <Transition name="phase" mode="out-in">
+            <p :key="syncProgress.phase">{{ syncProgress.phase }}</p>
+          </Transition>
+        </div>
         <span v-if="syncProgress.total" class="sync-count">{{ syncProgress.done }} / {{ syncProgress.total }}</span>
       </div>
-      <progress
+      <div
         class="sync-progress-bar"
-        :value="syncProgress.total ? syncProgress.done : null"
-        :max="syncProgress.total || 1"
+        :class="{ indeterminate: !syncProgress.total }"
+        role="progressbar"
+        aria-valuemin="0"
+        :aria-valuemax="syncProgress.total || undefined"
+        :aria-valuenow="syncProgress.total ? syncProgress.done : undefined"
         :aria-label="`${syncProgress.phase} 진행 상황`"
-      ></progress>
+      >
+        <span :style="syncProgress.total ? { transform: `scaleX(${syncProgress.done / syncProgress.total})` } : null"></span>
+      </div>
       <p class="sync-help">게시물과 답글을 차례로 확인하고 있어요. 잠시만 기다려 주세요.</p>
     </div>
+    </Transition>
 
+    <Transition name="view" appear>
     <section v-show="currentTab === 'home'" id="home">
       <div class="home-summary">
         <div class="card-heading">
@@ -767,7 +899,7 @@ onUnmounted(() => {
             <h2 tabindex="-1">오늘의 소통</h2>
           </div>
           <p class="home-intro">한 번의 답장으로, 대화를 이어가요.</p>
-          <button id="sync" type="button" :disabled="busy" @click="run(sync)">
+          <button id="sync" type="button" :class="{ 'is-syncing': syncProgress.active }" :disabled="busy" @click="run(sync)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
             {{ syncProgress.active ? '업데이트 중' : '댓글 업데이트' }}
           </button>
@@ -780,8 +912,8 @@ onUnmounted(() => {
             <span>지금 이어갈 대화</span>
           </div>
           <div class="stats">
-            <div><strong>{{ pendingCount }}</strong><small>답변 대기</small></div>
-            <div><strong>{{ contactsCount }}</strong><small>답방 대기</small></div>
+            <div><strong aria-hidden="true">{{ shownPending }}</strong><span class="sr-only">{{ pendingCount }}</span><small>답변 대기</small></div>
+            <div><strong aria-hidden="true">{{ shownContacts }}</strong><span class="sr-only">{{ contactsCount }}</span><small>답방 대기</small></div>
           </div>
           <button class="summary-link" type="button" @click="openTab('comments')">댓글 확인하기 <span aria-hidden="true">→</span></button>
         </div>
@@ -794,7 +926,7 @@ onUnmounted(() => {
         </div>
         <p v-if="!recentComments.length" class="empty">댓글이 없어요. 위에서 댓글을 업데이트해 주세요.</p>
         <ul v-else class="comment-list">
-          <li v-for="comment in recentComments" :key="comment.id">
+          <li v-for="(comment, index) in recentComments" :key="comment.id" :style="{ '--i': index }">
             <button type="button" class="comment-row" @click="openComment(comment, true)">
               <span class="avatar" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
               <span class="row-content">
@@ -813,8 +945,11 @@ onUnmounted(() => {
         <button class="text-button" type="button" @click="openTab('settings')">연결 설정</button>
       </div>
     </section>
+    </Transition>
 
+    <Transition name="view">
     <section v-show="currentTab === 'comments'" id="comments">
+      <Transition name="pop">
       <div v-show="!commentDetail" class="comments-list-view">
       <h2 id="commentsHeading" tabindex="-1">댓글</h2>
       <div class="filter-chips" aria-label="댓글 상태">
@@ -841,7 +976,7 @@ onUnmounted(() => {
       <p v-if="data.comments.length === 0" class="empty">홈에서 댓글을 업데이트해 주세요.</p>
       <p v-else-if="sortedComments.length === 0" class="empty">해당하는 댓글이 없어요.</p>
       <ul v-else class="comment-list">
-        <li v-for="comment in sortedComments" :key="comment.id">
+        <li v-for="(comment, index) in sortedComments" :key="comment.id" :style="{ '--i': index }">
           <button type="button" class="comment-row" @click="openComment(comment)">
             <span class="avatar" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
             <span class="row-content">
@@ -854,6 +989,8 @@ onUnmounted(() => {
         </li>
       </ul>
       </div>
+      </Transition>
+      <Transition name="push">
       <div v-show="commentDetail" class="comment-detail-view">
       <div class="detail-heading">
         <button type="button" class="back-button" aria-label="댓글 목록으로 돌아가기" @click="closeComment">‹</button>
@@ -863,12 +1000,21 @@ onUnmounted(() => {
       <div
         id="commentList"
         class="comment-carousel"
+        :class="{ 'is-dragging': dragging }"
+        :style="dragX ? { transform: `translateX(${dragX}px)`, opacity: 1 - Math.min(Math.abs(dragX) / 500, 0.3) } : null"
         @touchstart.passive="onTouchStart"
+        @touchmove.passive="onTouchMove"
         @touchend.passive="onTouchEnd"
+        @touchcancel.passive="settleDrag(false)"
       >
         <p v-if="data.comments.length === 0" class="empty">홈에서 댓글을 업데이트해 주세요.</p>
         <p v-else-if="sortedComments.length === 0" class="empty">해당하는 댓글이 없어요.</p>
-        <article v-for="comment in visibleComments" :key="comment.id" class="card comment-card">
+        <article
+          v-for="comment in visibleComments"
+          :key="comment.id"
+          class="card comment-card"
+          :class="cardMotion && `card-${cardMotion}`"
+        >
           <span
             class="tag"
             :class="{
@@ -893,6 +1039,7 @@ onUnmounted(() => {
           <textarea
             :ref="(element) => setReplyInput(comment.id, element)"
             v-model="comment.draft"
+            class="reply-input"
             aria-label="내 답글"
             placeholder="답글을 직접 입력하거나 AI로 만들어 보세요"
             @input="saveSoon"
@@ -907,11 +1054,25 @@ onUnmounted(() => {
               @click="insertEmoji(comment, emoji)"
             >{{ emoji }}</button>
           </div>
-          <button class="ai-button" type="button" :disabled="busy" @click="run(() => generateComment(comment))">
-            ✦ AI 답글 만들기
+          <button
+            class="ai-button"
+            type="button"
+            :disabled="busy"
+            :aria-busy="aiPending === `reply-${comment.id}` ? 'true' : null"
+            @click="runAi(
+              `reply-${comment.id}`,
+              () => generateComment(comment),
+              () => comment.draft,
+              (text) => { comment.draft = text; },
+              '#commentList .reply-input',
+            )"
+          >
+            <span class="sparkle" aria-hidden="true">✦</span>
+            {{ aiPending === `reply-${comment.id}` ? 'AI가 답글을 쓰는 중' : 'AI 답글 만들기' }}
           </button>
           <template v-if="comment.sendLock">
-            <p class="hint">
+            <p class="hint" :class="{ 'confirmed-hint': comment.sendLock.state === 'confirmed' }">
+              <svg v-if="comment.sendLock.state === 'confirmed'" class="check-draw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>
               {{ comment.sendLock.state === 'confirmed'
                 ? '등록 및 재조회 확인됨'
                 : '등록 결과 확인 필요: Instagram에서 확인하세요. 중복 등록을 막고 있습니다.' }}
@@ -976,30 +1137,46 @@ onUnmounted(() => {
               게시물 이미지도 함께 사용
             </label>
             <button
-              class="secondary"
+              class="secondary ai-button-soft"
               type="button"
               :disabled="busy"
-              @click="run(() => generateEngagement(comment))"
-            >답방 추천 댓글 만들기</button>
+              :aria-busy="aiPending === `visit-${comment.id}` ? 'true' : null"
+              @click="runAi(
+                `visit-${comment.id}`,
+                () => generateEngagement(comment),
+                () => getEngagement(comment).draft,
+                (text) => { getEngagement(comment).draft = text; },
+                '#commentList .visit-draft',
+              )"
+            >{{ aiPending === `visit-${comment.id}` ? '답방 추천 댓글 만드는 중' : '답방 추천 댓글 만들기' }}</button>
             <textarea
               v-model="getEngagement(comment).draft"
+              class="visit-draft"
               aria-label="답방 추천 댓글"
               placeholder="생성된 추천 댓글을 수정할 수 있어요"
             ></textarea>
             <div class="actions">
               <button
                 class="secondary"
+                :class="{ 'is-confirmed': copiedId === comment.id }"
                 type="button"
-                @click="copyText(getEngagement(comment).draft)"
-              >댓글 복사</button>
+                @click="copyText(getEngagement(comment).draft, comment.id)"
+              >
+                <svg v-if="copiedId === comment.id" class="check-draw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>
+                {{ copiedId === comment.id ? '복사했어요' : '댓글 복사' }}
+              </button>
               <button
                 class="secondary"
+                :class="{ 'is-confirmed': data.contacts[comment.username.toLowerCase()]?.done }"
                 type="button"
                 :disabled="!data.contacts[comment.username.toLowerCase()]"
                 @click="completeContact(comment)"
-              >{{ data.contacts[comment.username.toLowerCase()]?.done
+              >
+                <svg v-if="data.contacts[comment.username.toLowerCase()]?.done" class="check-draw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"/></svg>
+                {{ data.contacts[comment.username.toLowerCase()]?.done
                 ? '답방 완료'
-                : '직접 등록 후 완료' }}</button>
+                : '직접 등록 후 완료' }}
+              </button>
             </div>
             <p class="hint">댓글은 Instagram에서 직접 등록한 뒤 완료로 표시해 주세요.</p>
           </div>
@@ -1030,12 +1207,15 @@ onUnmounted(() => {
         >→</button>
       </div>
       </div>
+      </Transition>
     </section>
+    </Transition>
 
+    <Transition name="view">
     <section v-show="currentTab === 'history'" id="history">
       <h2 tabindex="-1">소통 기록</h2>
       <p v-if="data.history.length === 0" class="empty">아직 기록이 없습니다.</p>
-      <article v-for="(record, index) in data.history" :key="`${record.date}-${index}`" class="card">
+      <article v-for="(record, index) in data.history" :key="`${record.date}-${index}`" class="card history-card" :style="{ '--i': index }">
         <span class="tag">{{ record.type === 'reply' ? '답글 등록' : '답방 완료' }}</span>
         <p>{{ record.name ? `@${record.name} · ` : '' }}{{ displayTime(record.date) }}</p>
         <template v-if="record.type === 'reply'">
@@ -1047,7 +1227,9 @@ onUnmounted(() => {
       </article>
       <button class="secondary" type="button" @click="exportHistory">기록 백업</button>
     </section>
+    </Transition>
 
+    <Transition name="view">
     <section v-show="currentTab === 'settings'" id="settings">
       <h2 tabindex="-1">설정</h2>
       <div class="card">
@@ -1077,11 +1259,13 @@ onUnmounted(() => {
         <p class="hint">무료 티어·결제 상태를 먼저 확인하세요. Google에 전송하는 댓글과 사진은 제품 개선에 사용될 수 있습니다.</p>
       </div>
     </section>
+    </Transition>
   </main>
 
-  <nav id="mainNav" aria-label="주요 메뉴" :hidden="!menuOpen">
+  <Transition name="menu" :duration="{ enter: 340, leave: 140 }">
+  <nav v-show="menuOpen" id="mainNav" aria-label="주요 메뉴">
     <button
-      v-for="tab in [
+      v-for="(tab, index) in [
         { id: 'home', label: '홈' },
         { id: 'comments', label: '댓글' },
         { id: 'history', label: '기록' },
@@ -1089,6 +1273,7 @@ onUnmounted(() => {
       ]"
       :key="tab.id"
       type="button"
+      :style="{ '--i': index }"
       :data-tab="tab.id"
       :aria-current="currentTab === tab.id ? 'page' : null"
       @click="openTab(tab.id)"
@@ -1096,7 +1281,10 @@ onUnmounted(() => {
       {{ tab.label }}
     </button>
   </nav>
+  </Transition>
   <nav class="bottom-nav" aria-label="하단 메뉴">
+    <div class="bottom-nav-track" :style="{ '--nav-index': indicatorIndex }">
+    <span class="nav-indicator" :class="{ 'is-hidden': !BOTTOM_TABS.includes(currentTab) }" aria-hidden="true"></span>
     <button v-for="tab in [
       { id: 'home', label: '홈' },
       { id: 'comments', label: '댓글' },
@@ -1108,5 +1296,6 @@ onUnmounted(() => {
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
       {{ tab.label }}
     </button>
+    </div>
   </nav>
 </template>

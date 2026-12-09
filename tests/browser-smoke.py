@@ -53,7 +53,7 @@ def main():
         assert "'unsafe-inline'" not in page.locator(
             'meta[http-equiv="Content-Security-Policy"]'
         ).get_attribute("content")
-        assert page.locator(".stats strong").first.inner_text() == "1"
+        expect(page.locator(".stats strong").first).to_have_text("1")
         expect(page.locator(".stats")).to_contain_text("답변 대기")
         expect(page.locator(".stats")).to_contain_text("답방 대기")
         expect(page.locator("#sync")).to_have_text("댓글 업데이트")
@@ -117,7 +117,8 @@ def main():
         expect(page.get_by_role("progressbar", name="답글 확인 진행 상황")).to_be_visible()
         expect(page.locator("#notice")).to_have_text("댓글 업데이트를 완료했습니다.")
         expect(page.locator(".sync-progress")).to_be_hidden()
-        assert page.locator(".stats strong").first.inner_text() == "0"
+        expect(page.locator(".stats strong").first).to_have_text("0")
+        expect(page.locator(".stats .sr-only").first).to_have_text("0")
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="comments"]').click()
         page.locator(".filter-chips button").first.click()
@@ -129,7 +130,7 @@ def main():
         assert page.get_by_label("Instagram 계정 숫자 ID").input_value() == "123"
         page.locator("#menuToggle").click()
         page.keyboard.press("Escape")
-        assert page.locator("#mainNav").is_hidden()
+        expect(page.locator("#mainNav")).to_be_hidden()
         assert not errors, errors
         fail_reply_check[0] = True
         page.locator('.bottom-nav button[data-tab="home"]').click()
@@ -175,6 +176,59 @@ def main():
         assert not lock_page.get_by_text("확인 후 Instagram에 등록").is_visible()
         print("PASS: failed publication remains locked against duplicate posts")
         lock_context.close()
+
+        for motion in ("no-preference", "reduce"):
+            motion_context = browser.new_context(reduced_motion=motion)
+            motion_page = motion_context.new_page()
+            motion_page.add_init_script(
+                """localStorage.setItem('dako-social-v1', JSON.stringify({
+                  comments:[{id:'42', username:'friend', text:'안녕하세요',
+                    timestamp:'2026-01-01T10:00:00Z', status:'미답변 후보'}],
+                  contacts:{}, history:[]
+                }));"""
+            )
+            motion_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+            animated = motion == "no-preference"
+            expect(motion_page.locator(".stats strong").first).to_have_text("1")
+            indicator = motion_page.locator(".nav-indicator")
+            assert indicator.evaluate("el => getComputedStyle(el).transform") in ("none", "matrix(1, 0, 0, 1, 0, 0)")
+            motion_page.locator('.bottom-nav button[data-tab="comments"]').click()
+            if animated:
+                motion_page.wait_for_function(
+                    "() => document.querySelector('#comments').getAnimations().some(a => a.animationName === 'view-enter')"
+                )
+            else:
+                expect(motion_page.locator("#comments")).to_be_visible()
+                assert motion_page.locator("#comments").evaluate(
+                    "el => !el.getAnimations().some(a => a.animationName === 'view-enter')"
+                )
+            motion_page.wait_for_function(
+                "() => new DOMMatrix(getComputedStyle(document.querySelector('.nav-indicator')).transform).m41 > 0"
+            )
+            motion_page.locator(".comments-list-view .comment-row").click()
+            expect(motion_page.locator("#detailHeading")).to_be_focused()
+            if animated:
+                motion_page.wait_for_function(
+                    "() => document.querySelector('.comment-detail-view').getAnimations().some(a => a.animationName === 'push-enter')"
+                )
+            else:
+                assert motion_page.locator(".comment-detail-view").evaluate(
+                    "el => !el.getAnimations().some(a => a.animationName === 'push-enter')"
+                )
+            motion_page.locator("#menuToggle").click()
+            if animated:
+                motion_page.wait_for_function(
+                    "() => document.querySelector('#mainNav').getAnimations().some(a => a.animationName === 'menu-enter')"
+                )
+            else:
+                assert motion_page.locator("#mainNav").evaluate("el => getComputedStyle(el).animationName") == "none"
+            expect(motion_page.locator("#mainNav")).to_be_visible()
+            motion_page.locator('#mainNav button[data-tab="history"]').click()
+            motion_page.locator('.bottom-nav button[data-tab="home"]').click()
+            expect(motion_page.locator("#home")).to_be_visible()
+            expect(motion_page.locator("#history")).to_be_hidden()
+            motion_context.close()
+        print("PASS: motion, reduced-motion, and rapid navigation")
 
         offline = browser.new_context()
         offline_page = offline.new_page()
