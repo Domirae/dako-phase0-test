@@ -50,6 +50,10 @@ def main():
             'meta[http-equiv="Content-Security-Policy"]'
         ).get_attribute("content")
         assert page.locator(".stats strong").first.inner_text() == "1"
+        expect(page.locator(".stats")).to_contain_text("답변 대기")
+        expect(page.locator(".stats")).to_contain_text("답방 대기")
+        expect(page.locator("#sync")).to_have_text("댓글 업데이트")
+        expect(page.locator(".recent-section .comment-row")).to_contain_text("답변 대기")
         for width in (320, 375, 768, 1024, 1440):
             page.set_viewport_size({"width": width, "height": 850})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {width}"
@@ -68,16 +72,20 @@ def main():
         assert page.locator(".comments-list-view .comment-row").count() == 0
         page.get_by_label("댓글 검색").fill("")
         assert page.locator(".comments-list-view .comment-row").count() == 1
+        expect(page.locator(".comments-list-view .comment-row")).to_contain_text("답변 대기")
         page.locator(".comments-list-view .comment-row").click()
         assert page.get_by_role("heading", name="댓글 상세").is_visible()
+        expect(page.locator(".comment-card > .tag")).to_have_text("답변 대기")
         page.go_back()
         assert page.locator(".comments-list-view").is_visible()
         page.locator(".comments-list-view .comment-row").click()
         assert page.get_by_label("내 답글").input_value() == "기존 초안"
-        assert page.get_by_text("그다음, 맞소통").is_visible()
+        assert page.get_by_text("그다음, 답방").is_visible()
         page.get_by_label("최신 게시물 설명").fill("따뜻한 거실 사진")
-        page.locator(".engagement").get_by_role("button", name="맞소통 댓글 만들기").click()
-        expect(page.get_by_label("맞소통 댓글")).to_have_value("감사합니다!")
+        page.locator(".engagement").get_by_role("button", name="답방 추천 댓글 만들기").click()
+        expect(page.get_by_label("답방 추천 댓글")).to_have_value("감사합니다!")
+        page.locator(".engagement").get_by_role("button", name="직접 등록 후 완료").click()
+        expect(page.locator(".engagement").get_by_role("button", name="답방 완료")).to_be_visible()
         page.locator(".comment-card > button").nth(0).click()
         expect(page.get_by_label("내 답글")).to_have_value("감사합니다!")
         page.locator(".comment-card > button").nth(1).click()
@@ -86,13 +94,14 @@ def main():
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="history"]').click()
         assert page.get_by_text("Instagram 재조회 확인").is_visible()
+        expect(page.locator("#history").get_by_text("답방 완료")).to_be_visible()
         stored = page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1'))")
         assert stored["comments"][0]["sendLock"]["state"] == "confirmed"
         assert stored["history"][0]["replyId"] == "900"
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="home"]').click()
         page.locator("#sync").click()
-        expect(page.locator("#notice")).to_contain_text("완료했습니다")
+        expect(page.locator("#notice")).to_have_text("댓글 업데이트를 완료했습니다.")
         assert page.locator(".stats strong").first.inner_text() == "0"
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="comments"]').click()
