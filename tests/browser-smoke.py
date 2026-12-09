@@ -1,6 +1,29 @@
 from playwright.sync_api import expect, sync_playwright
 
 
+def confirm_sheet(page, label=None):
+    sheet = page.locator(".confirm-sheet")
+    expect(sheet).to_be_visible()
+    if label:
+        expect(sheet.locator(".confirm-ok")).to_have_text(label)
+    sheet.locator(".confirm-ok").click()
+    expect(sheet).to_be_hidden()
+
+
+def swipe_left(page, selector):
+    page.evaluate("""(selector) => {
+      const row = document.querySelector(selector);
+      const box = row.getBoundingClientRect();
+      const y = box.top + box.height / 2;
+      const touch = (x) => new Touch({ identifier: 1, target: row, clientX: x, clientY: y });
+      row.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(box.right - 10)], bubbles: true }));
+      for (const x of [box.right - 40, box.right - 90, box.right - 150]) {
+        row.dispatchEvent(new TouchEvent('touchmove', { touches: [touch(x)], bubbles: true }));
+      }
+      row.dispatchEvent(new TouchEvent('touchend', { changedTouches: [touch(box.right - 150)], bubbles: true }));
+    }""", selector)
+
+
 def main():
     errors = []
     with sync_playwright() as playwright:
@@ -58,6 +81,7 @@ def main():
         expect(page.locator(".stats")).to_contain_text("답방 대기")
         expect(page.locator("#sync")).to_have_text("댓글 업데이트")
         expect(page.locator(".recent-section .comment-row")).to_contain_text("답변 대기")
+        expect(page.locator('.bottom-nav button[data-tab="comments"] .nav-badge')).to_contain_text("1")
         for width in (320, 375, 768, 1024, 1440):
             page.set_viewport_size({"width": width, "height": 850})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"overflow at {width}"
@@ -86,8 +110,15 @@ def main():
         assert page.get_by_label("내 답글").input_value() == "기존 초안"
         assert not page.get_by_text("그다음, 답방").is_visible()
         page.get_by_role("button", name="AI 답글 만들기").click()
+        confirm_sheet(page, "전송하고 만들기")
         expect(page.get_by_label("내 답글")).to_have_value("감사합니다!")
         page.get_by_role("button", name="확인 후 Instagram에 등록").click()
+        expect(page.locator(".confirm-sheet blockquote")).to_have_text("감사합니다!")
+        page.keyboard.press("Escape")
+        expect(page.locator(".confirm-sheet")).to_be_hidden()
+        assert posts == []
+        page.get_by_role("button", name="확인 후 Instagram에 등록").click()
+        confirm_sheet(page, "등록하기")
         page.get_by_text("등록 및 재조회 확인됨").wait_for()
         assert posts == [{"message": "감사합니다!"}]
         expect(page.locator(".msg.me .bubble")).to_have_text("감사합니다!")
@@ -95,8 +126,10 @@ def main():
         expect(page.get_by_text("게시글을 불러오지 못했어요.")).to_be_visible()
         page.get_by_label("최신 게시물 설명").fill("따뜻한 거실 사진")
         page.get_by_role("button", name="답방 댓글 만들어줘").click()
+        confirm_sheet(page)
         expect(page.get_by_label("답방 추천 댓글")).to_have_value("감사합니다!")
         page.get_by_role("button", name="남겼어요").click()
+        confirm_sheet(page, "남겼어요")
         expect(page.get_by_text("✓ 답방 완료")).to_be_visible()
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="history"]').click()
@@ -171,6 +204,7 @@ def main():
         lock_page.locator('#mainNav button[data-tab="comments"]').click()
         lock_page.locator(".comments-list-view .comment-row").click()
         lock_page.get_by_role("button", name="확인 후 Instagram에 등록").click()
+        confirm_sheet(lock_page)
         expect(lock_page.get_by_text("Instagram에서 확인함 · 잠금 해제")).to_be_visible()
         assert len(attempted_posts) == 1
         assert lock_page.evaluate(
@@ -233,11 +267,40 @@ def main():
             motion_context.close()
         print("PASS: motion, reduced-motion, and rapid navigation")
 
+        swipe = browser.new_context(color_scheme="dark", has_touch=True, viewport={"width": 390, "height": 800})
+        swipe_page = swipe.new_page()
+        swipe_page.add_init_script(
+            """localStorage.setItem('dako-social-v1', JSON.stringify({
+              comments:[
+                {id:'1', username:'a_user', text:'첫 댓글', timestamp:'2026-01-02T10:00:00Z', status:'미답변 후보'},
+                {id:'2', username:'b_user', text:'둘째 댓글', timestamp:'2026-01-01T10:00:00Z', status:'미답변 후보'}],
+              contacts:{}, history:[]
+            }));"""
+        )
+        swipe_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+        assert swipe_page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == "rgb(0, 0, 0)"
+        badge = swipe_page.locator('.bottom-nav button[data-tab="comments"] .nav-badge')
+        expect(badge).to_contain_text("2")
+        swipe_page.locator('.bottom-nav button[data-tab="comments"]').click()
+        swipe_left(swipe_page, ".comments-list-view .swipe-row:first-child")
+        expect(swipe_page.locator(".swipe-row.is-swiped")).to_have_count(1)
+        swipe_page.get_by_role("button", name="넘기기").click()
+        expect(swipe_page.locator(".comments-list-view .comment-row")).to_have_count(1)
+        expect(badge).to_contain_text("1")
+        assert swipe_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1')).comments[0].skipped") is True
+        swipe_page.locator(".filter-chips button").first.click()
+        expect(swipe_page.locator(".state-pill.skipped")).to_have_text("넘김")
+        swipe.close()
+        print("PASS: swipe-to-skip, unread badge, dark mode")
+
         offline = browser.new_context()
         offline_page = offline.new_page()
         offline_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
         offline_page.evaluate("async () => { await navigator.serviceWorker.register('./sw.js'); await navigator.serviceWorker.ready; }")
         offline_page.reload(wait_until="networkidle")
+        offline_page.wait_for_function(
+            "async () => (await (await caches.open((await caches.keys())[0])).keys()).some(r => r.url.endsWith('.woff2'))"
+        )
         offline.set_offline(True)
         offline_page.reload(wait_until="domcontentloaded")
         assert offline_page.title() == "잇답"

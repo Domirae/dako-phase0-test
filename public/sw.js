@@ -1,4 +1,4 @@
-const CACHE = 'dako-static-v15';
+const CACHE = 'dako-static-v16';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
@@ -20,11 +20,19 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (
-    event.request.method !== 'GET'
-    || url.origin !== self.location.origin
-    || !ASSETS.some((path) => new URL(path, self.registration.scope).href === url.href)
-  ) return;
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Hashed font files never change, so cache them on first use for offline rendering.
+  if (/\/assets\/[^/]+\.woff2?$/.test(url.pathname)) {
+    event.respondWith(caches.open(CACHE).then(async (cache) => {
+      const cached = await cache.match(event.request);
+      if (cached) return cached;
+      const response = await fetch(event.request);
+      if (response.ok) cache.put(event.request, response.clone());
+      return response;
+    }));
+    return;
+  }
+  if (!ASSETS.some((path) => new URL(path, self.registration.scope).href === url.href)) return;
   // Pages serves fixed asset names with max-age=600; revalidate so deploys show up immediately.
   event.respondWith(fetch(event.request, { cache: 'no-cache' }).catch(async () => {
     const cache = await caches.open(CACHE);
