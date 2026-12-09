@@ -1286,7 +1286,7 @@ onUnmounted(() => {
                   class="reply-input"
                   rows="1"
                   aria-label="내 답글"
-                  placeholder="답글을 입력하거나 ✦로 만들어 보세요"
+                  placeholder="답글 입력"
                   @input="saveSoon(); autoGrow($event)"
                 ></textarea>
                 <button
