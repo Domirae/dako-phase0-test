@@ -71,6 +71,14 @@ const confirmState = reactive({
 let confirmResolve = null;
 let confirmReturnFocus = null;
 const swipedId = ref(null);
+const SPLASH_KEY = 'itdap-splash-seen';
+const showSplash = ref(!sessionStorage.getItem(SPLASH_KEY));
+let splashTimer;
+function hideSplash() {
+  clearTimeout(splashTimer);
+  showSplash.value = false;
+  sessionStorage.setItem(SPLASH_KEY, '1');
+}
 const ROW_ACTIONS_WIDTH = 96;
 
 function askConfirm({ title, message = '', quote = '', confirmLabel = '확인', danger = false }) {
@@ -1004,6 +1012,7 @@ function onTouchEnd(event) {
 }
 
 onMounted(() => {
+  if (showSplash.value) splashTimer = setTimeout(hideSplash, reducedMotion?.matches ? 700 : 2300);
   trackHeaderHeight();
   document.body.dataset.tab = currentTab.value;
   document.addEventListener('keydown', closeMenuOnEscape);
@@ -1570,6 +1579,16 @@ onUnmounted(() => {
     </button>
   </nav>
   </Transition>
+  <Transition name="splash">
+    <div v-if="showSplash" class="splash" role="presentation" @click="hideSplash">
+      <div class="splash-glow" aria-hidden="true"></div>
+      <img class="splash-logo" :src="`${BASE_URL}icons/icon.svg`" alt="" width="104" height="104">
+      <p class="splash-name">잇답</p>
+      <p class="splash-line"><span>댓글엔 답장으로,</span><span>마음엔 답방으로.</span></p>
+      <p class="splash-skip">화면을 누르면 바로 시작해요</p>
+    </div>
+  </Transition>
+
   <Transition name="sheet">
     <div v-if="confirmState.open" class="sheet-backdrop" @click.self="answerConfirm(false)">
       <div

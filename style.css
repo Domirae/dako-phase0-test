@@ -581,3 +581,36 @@ button.confirm-cancel { background: var(--fill); color: var(--ink); }
   .post-ctx-thumb, .link-card-fallback { filter: brightness(.85); }
   .sheet-backdrop { background: rgba(0, 0, 0, .6); }
 }
+
+/* Launch splash: shown once per session. */
+.splash {
+  position: fixed; z-index: 100; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px;
+  overflow: hidden; background: var(--canvas); cursor: pointer; text-align: center;
+}
+.splash-glow {
+  position: absolute; top: 50%; left: 50%; width: 520px; height: 520px; margin: -330px 0 0 -260px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(214, 41, 118, .28), rgba(150, 47, 191, .16) 40%, rgba(79, 91, 213, 0) 70%);
+  filter: blur(10px);
+}
+.splash-logo { position: relative; width: 104px; height: 104px; border-radius: 26px; box-shadow: 0 18px 40px rgba(214, 41, 118, .35); }
+.splash-name { position: relative; margin: 18px 0 0; color: var(--ink); font-size: 34px; font-weight: 800; letter-spacing: -.04em; }
+.splash-line { position: relative; display: grid; gap: 2px; margin: 6px 0 0; color: var(--muted); font-size: 17px; font-weight: 700; }
+.splash-line span:last-child {
+  background: linear-gradient(90deg, #fa7e1e, #d62976 45%, #962fbf 75%, #4f5bd5);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.splash-skip { position: absolute; bottom: calc(36px + env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0; color: var(--muted); font-size: 12px; opacity: .7; }
+.splash-leave-active { transition: opacity .45s ease, transform .45s ease; }
+.splash-leave-to { opacity: 0; transform: scale(1.04); }
+@media (prefers-reduced-motion: no-preference) {
+  .splash-glow { animation: splash-glow 2.4s ease-in-out both; }
+  .splash-logo { animation: splash-logo .9s var(--ease-spring) both; }
+  .splash-name { animation: splash-rise .6s var(--ease-out) .45s both; }
+  .splash-line span { animation: splash-rise .6s var(--ease-out) both; }
+  .splash-line span:first-child { animation-delay: .75s; }
+  .splash-line span:last-child { animation-delay: 1s; }
+  .splash-skip { animation: fade-in .6s ease 1.4s both; }
+  @keyframes splash-logo { 0% { opacity: 0; transform: scale(.3) rotate(-18deg); } 60% { opacity: 1; } }
+  @keyframes splash-rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
+  @keyframes splash-glow { 0% { opacity: 0; transform: scale(.4); } 50% { opacity: 1; } 100% { opacity: .7; transform: scale(1.1); } }
+}
