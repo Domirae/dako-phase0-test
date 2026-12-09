@@ -603,7 +603,7 @@ button.confirm-cancel { background: var(--fill); color: var(--ink); }
 .splash-leave-active { transition: opacity .22s ease, transform .22s ease; pointer-events: none; }
 .splash-leave-to { opacity: 0; transform: scale(1.04); }
 @media (prefers-reduced-motion: no-preference) {
-  .splash-glow { animation: splash-glow 2.4s ease-in-out both; }
+  .splash-glow { animation: splash-glow 3.8s ease-in-out both; }
   .splash-logo { animation: splash-logo .9s var(--ease-spring) both; }
   .splash-name { animation: splash-rise .6s var(--ease-out) .45s both; }
   .splash-line span { animation: splash-rise .6s var(--ease-out) both; }

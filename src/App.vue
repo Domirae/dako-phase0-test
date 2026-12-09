@@ -1019,7 +1019,7 @@ function onTouchEnd(event) {
 
 onMounted(() => {
   if (showSplash.value) {
-    splashTimer = setTimeout(hideSplash, reducedMotion?.matches ? 700 : 2300);
+    splashTimer = setTimeout(hideSplash, reducedMotion?.matches ? 1500 : 3800);
     nextTick(() => document.querySelector('.splash')?.focus({ preventScroll: true }));
   }
   trackHeaderHeight();
