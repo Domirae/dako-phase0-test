@@ -176,8 +176,8 @@ watch(currentTab, (tab, previous) => {
 function highlightField(element) {
   if (!element?.animate || reducedMotion?.matches) return;
   element.animate([
-    { boxShadow: '0 0 0 0 rgba(35, 109, 82, .32)', backgroundColor: '#eef7f0' },
-    { boxShadow: '0 0 0 10px rgba(35, 109, 82, 0)', backgroundColor: '#fff' },
+    { boxShadow: '0 0 0 0 rgba(0, 149, 246, .3)', backgroundColor: '#e0f1ff' },
+    { boxShadow: '0 0 0 10px rgba(0, 149, 246, 0)', backgroundColor: '#fff' },
   ], { duration: 800, easing: 'cubic-bezier(.22, 1, .36, 1)' });
 }
 
