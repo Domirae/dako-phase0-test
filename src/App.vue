@@ -153,6 +153,20 @@ const stateText = computed(() => {
 const shownPending = useCountUp(pendingCount);
 const shownContacts = useCountUp(contactsCount);
 
+watch([commentDetail, currentTab], ([detail, tab]) => {
+  document.body.classList.toggle('chat-open', detail && tab === 'comments');
+});
+
+let headerObserver;
+function trackHeaderHeight() {
+  const header = document.querySelector('header');
+  if (!header || typeof ResizeObserver !== 'function') return;
+  headerObserver = new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--app-header-h', `${header.getBoundingClientRect().height}px`);
+  });
+  headerObserver.observe(header);
+}
+
 watch(currentTab, (tab, previous) => {
   document.body.dataset.tab = tab;
   navDirection.value = TAB_ORDER.indexOf(tab) >= TAB_ORDER.indexOf(previous) ? 1 : -1;
@@ -882,6 +896,7 @@ function onTouchEnd(event) {
 }
 
 onMounted(() => {
+  trackHeaderHeight();
   document.body.dataset.tab = currentTab.value;
   document.addEventListener('keydown', closeMenuOnEscape);
   document.addEventListener('click', onDocumentClick);
@@ -895,6 +910,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  headerObserver?.disconnect();
   document.removeEventListener('keydown', closeMenuOnEscape);
   document.removeEventListener('click', onDocumentClick);
   window.removeEventListener('popstate', onHistoryChange);
@@ -927,7 +943,7 @@ onUnmounted(() => {
   </header>
 
   <main id="mainContent" :style="{ '--nav-dir': navDirection }">
-    <div id="notice" role="status" :class="{ error: notice.error }">
+    <div id="notice" role="status" :class="{ error: notice.error, floating: commentDetail && currentTab === 'comments' }">
       <Transition name="notice">
         <p v-if="notice.message" :key="`${notice.error}-${notice.message}`" class="notice-message">{{ notice.message }}</p>
       </Transition>
