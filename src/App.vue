@@ -74,10 +74,16 @@ const swipedId = ref(null);
 const SPLASH_KEY = 'itdap-splash-seen';
 const showSplash = ref(!sessionStorage.getItem(SPLASH_KEY));
 let splashTimer;
-function hideSplash() {
+function hideSplash(event) {
   clearTimeout(splashTimer);
   showSplash.value = false;
   sessionStorage.setItem(SPLASH_KEY, '1');
+  if (event?.type === 'pointerdown') {
+    // The click that follows this tap must not land on the UI revealed underneath.
+    const swallow = (click) => { click.preventDefault(); click.stopPropagation(); };
+    document.addEventListener('click', swallow, { capture: true, once: true });
+    setTimeout(() => document.removeEventListener('click', swallow, { capture: true }), 600);
+  }
 }
 const ROW_ACTIONS_WIDTH = 96;
 
@@ -1012,7 +1018,10 @@ function onTouchEnd(event) {
 }
 
 onMounted(() => {
-  if (showSplash.value) splashTimer = setTimeout(hideSplash, reducedMotion?.matches ? 700 : 2300);
+  if (showSplash.value) {
+    splashTimer = setTimeout(hideSplash, reducedMotion?.matches ? 700 : 2300);
+    nextTick(() => document.querySelector('.splash')?.focus({ preventScroll: true }));
+  }
   trackHeaderHeight();
   document.body.dataset.tab = currentTab.value;
   document.addEventListener('keydown', closeMenuOnEscape);
@@ -1580,7 +1589,7 @@ onUnmounted(() => {
   </nav>
   </Transition>
   <Transition name="splash">
-    <div v-if="showSplash" class="splash" role="presentation" @click="hideSplash">
+    <div v-if="showSplash" class="splash" role="button" tabindex="0" aria-label="잇답 시작하기" @pointerdown="hideSplash" @keydown.enter.space.esc.prevent="hideSplash">
       <div class="splash-glow" aria-hidden="true"></div>
       <img class="splash-logo" :src="`${BASE_URL}icons/icon.svg`" alt="" width="104" height="104">
       <p class="splash-name">잇답</p>

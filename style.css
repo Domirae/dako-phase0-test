@@ -585,7 +585,7 @@ button.confirm-cancel { background: var(--fill); color: var(--ink); }
 /* Launch splash: shown once per session. */
 .splash {
   position: fixed; z-index: 100; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px;
-  overflow: hidden; background: var(--canvas); cursor: pointer; text-align: center;
+  overflow: hidden; background: var(--canvas); cursor: pointer; text-align: center; outline: none; touch-action: manipulation;
 }
 .splash-glow {
   position: absolute; top: 50%; left: 50%; width: 520px; height: 520px; margin: -330px 0 0 -260px; border-radius: 50%;
@@ -600,7 +600,7 @@ button.confirm-cancel { background: var(--fill); color: var(--ink); }
   -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .splash-skip { position: absolute; bottom: calc(36px + env(safe-area-inset-bottom)); left: 0; right: 0; margin: 0; color: var(--muted); font-size: 12px; opacity: .7; }
-.splash-leave-active { transition: opacity .45s ease, transform .45s ease; }
+.splash-leave-active { transition: opacity .22s ease, transform .22s ease; pointer-events: none; }
 .splash-leave-to { opacity: 0; transform: scale(1.04); }
 @media (prefers-reduced-motion: no-preference) {
   .splash-glow { animation: splash-glow 2.4s ease-in-out both; }
