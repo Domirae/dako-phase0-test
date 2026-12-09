@@ -945,7 +945,7 @@ onUnmounted(() => {
   <main id="mainContent" :style="{ '--nav-dir': navDirection }">
     <div id="notice" role="status" :class="{ error: notice.error, floating: commentDetail && currentTab === 'comments' }">
       <Transition name="notice">
-        <p v-if="notice.message" :key="`${notice.error}-${notice.message}`" class="notice-message">{{ notice.message }}</p>
+        <p v-if="notice.message" :key="String(notice.error)" class="notice-message">{{ notice.message }}</p>
       </Transition>
     </div>
     <Transition name="sync">
