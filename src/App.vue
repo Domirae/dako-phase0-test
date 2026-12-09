@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { createGeminiClient, createMetaClient } from './lib/social-api.js';
 
 const OWN_ACCOUNT = 'dako_bubu';
+const BASE_URL = import.meta.env.BASE_URL;
 const STORE = 'dako-social-v1';
 const SECRET_STORE = 'dako-device-credentials-v1';
 const EMPTY_DATA = {
@@ -851,7 +852,7 @@ onUnmounted(() => {
       <svg v-else class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
     </button>
     <div class="brand">
-      <span class="brand-mark" aria-hidden="true">잇</span>
+      <img class="brand-mark" :src="`${BASE_URL}icons/icon.svg`" alt="" aria-hidden="true">
       <span>잇답</span>
     </div>
     <span class="header-account">@{{ OWN_ACCOUNT }}</span>
