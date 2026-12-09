@@ -107,7 +107,7 @@ const sortedComments = computed(() => {
   const query = commentSearch.value.trim().toLocaleLowerCase();
   const filtered = data.comments.filter((comment) =>
     (commentFilter.value === 'all'
-    || comment.status === commentFilter.value
+    || (commentFilter.value === 'visit' ? needsVisit(comment) : comment.status === commentFilter.value)
     || comment.id === pinnedCommentId.value)
     && (!query || `${comment.username || ''} ${comment.text || ''}`.toLocaleLowerCase().includes(query)));
   return filtered
@@ -127,9 +127,20 @@ const recentComments = computed(() => [...data.comments]
 const todayLabel = computed(() => new Intl.DateTimeFormat('ko-KR', {
   month: 'long', day: 'numeric', weekday: 'long',
 }).format(new Date()));
-const statusCount = (status) => status === 'all'
-  ? data.comments.length
-  : data.comments.filter((comment) => comment.status === status).length;
+const statusCount = (status) => {
+  if (status === 'all') return data.comments.length;
+  if (status === 'visit') return data.comments.filter(needsVisit).length;
+  return data.comments.filter((comment) => comment.status === status).length;
+};
+const COMMENT_FILTERS = [
+  { value: 'all', label: '전체' },
+  { value: '미답변 후보', label: '답글 대기' },
+  { value: 'visit', label: '답방 대기' },
+  { value: '확인 필요', label: '확인 필요' },
+];
+const filterIndex = computed(() => Math.max(0, COMMENT_FILTERS.findIndex((item) => item.value === commentFilter.value)));
+const AVATAR_TONES = 6;
+const avatarTone = (name = '') => [...name].reduce((sum, char) => sum + char.codePointAt(0), 0) % AVATAR_TONES;
 const statusLabel = (status) => status === '미답변 후보' ? '답변 대기' : status;
 const visibleComments = computed(
   () => sortedComments.value.slice(commentIndex.value, commentIndex.value + 1),
@@ -224,6 +235,16 @@ function displayTime(value) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function shortTime(value) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  const dayDiff = Math.round((new Date(today.toDateString()) - new Date(date.toDateString())) / 86400000);
+  if (dayDiff === 0) return new Intl.DateTimeFormat('ko-KR', { hour: 'numeric', minute: '2-digit' }).format(date);
+  if (dayDiff === 1) return '어제';
+  return new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric' }).format(date);
 }
 
 async function run(action) {
@@ -602,6 +623,17 @@ function canVisit(comment) {
 
 function contactDone(comment) {
   return Boolean(data.contacts[comment.username?.toLowerCase()]?.done);
+}
+
+function hasReplied(comment) {
+  return comment.status === '답변 있음' || comment.sendLock?.state === 'confirmed';
+}
+
+function needsVisit(comment) {
+  return hasReplied(comment)
+    && canVisit(comment)
+    && Boolean(data.contacts[comment.username.toLowerCase()])
+    && !contactDone(comment);
 }
 
 async function loadVisitPost(comment) {
@@ -988,40 +1020,44 @@ onUnmounted(() => {
     <section v-show="currentTab === 'comments'" id="comments">
       <Transition name="pop">
       <div v-show="!commentDetail" class="comments-list-view">
-      <h2 id="commentsHeading" tabindex="-1">댓글</h2>
-      <div class="filter-chips" aria-label="댓글 상태">
-        <button v-for="filter in [
-          { value: 'all', label: '전체' },
-          { value: '미답변 후보', label: '답변 대기' },
-          { value: '답변 있음', label: '답변 있음' },
-          { value: '확인 필요', label: '확인 필요' },
-        ]" :key="filter.value" type="button" :aria-pressed="commentFilter === filter.value"
+      <h2 id="commentsHeading" class="large-title" tabindex="-1">
+        <img :src="`${BASE_URL}icons/icon.svg`" alt="" width="32" height="32">댓글
+      </h2>
+      <div class="filter-chips segmented" aria-label="댓글 상태" :style="{ '--seg-index': filterIndex, '--seg-count': COMMENT_FILTERS.length }">
+        <span class="segmented-thumb" aria-hidden="true"></span>
+        <button v-for="filter in COMMENT_FILTERS" :key="filter.value" type="button" :aria-pressed="commentFilter === filter.value"
           @click="commentFilter = filter.value; resetCommentList()"
-        >{{ filter.label }} {{ statusCount(filter.value) }}</button>
+        >{{ filter.label }}<span v-if="statusCount(filter.value)" class="seg-count">{{ statusCount(filter.value) }}</span></button>
       </div>
-      <label class="search-label">댓글 검색
-        <input v-model="commentSearch" type="search" placeholder="작성자 또는 댓글 검색" @input="resetCommentList">
-      </label>
-      <div class="comment-filters">
-        <label class="filter-label">정렬
-          <select v-model="commentSort" @change="resetCommentList">
-            <option value="newest">최신 댓글순</option>
-            <option value="oldest">오래된 댓글순</option>
+      <div class="list-tools">
+        <label class="search-label"><span class="sr-only">댓글 검색</span>
+          <input v-model="commentSearch" type="search" placeholder="작성자 또는 댓글 검색" aria-label="댓글 검색" @input="resetCommentList">
+        </label>
+        <label class="filter-label"><span class="sr-only">정렬</span>
+          <select v-model="commentSort" aria-label="정렬" @change="resetCommentList">
+            <option value="newest">최신순</option>
+            <option value="oldest">오래된순</option>
           </select>
         </label>
       </div>
       <p v-if="data.comments.length === 0" class="empty">홈에서 댓글을 업데이트해 주세요.</p>
-      <p v-else-if="sortedComments.length === 0" class="empty">해당하는 댓글이 없어요.</p>
+      <p v-else-if="sortedComments.length === 0" class="empty">{{ commentFilter === 'all' ? '해당하는 댓글이 없어요.' : '모두 처리했어요 🎉' }}</p>
       <ul v-else class="comment-list">
         <li v-for="(comment, index) in sortedComments" :key="comment.id" :style="{ '--i': index }">
           <button type="button" class="comment-row" @click="openComment(comment)">
-            <span class="avatar" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
+            <span class="unread-dot" :class="{ 'is-off': comment.status !== '미답변 후보' }" aria-hidden="true"></span>
+            <span class="avatar" :class="`tone-${avatarTone(comment.username)}`" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
             <span class="row-content">
-              <strong>{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</strong>
-              <span>{{ comment.text || '댓글 내용이 없습니다.' }}</span>
-              <small>{{ statusLabel(comment.status) }}</small>
+              <span class="row-top">
+                <strong>{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</strong>
+                <em v-if="needsVisit(comment)" class="state-pill wait">답방 대기</em>
+                <em v-else-if="hasReplied(comment) && contactDone(comment)" class="state-pill done">완료</em>
+                <em v-else-if="comment.status === '확인 필요'" class="state-pill check">확인 필요</em>
+                <time :datetime="comment.timestamp">{{ shortTime(comment.timestamp) }} ›</time>
+              </span>
+              <span>{{ hasReplied(comment) && comment.replyText ? `나: ${comment.replyText}` : (comment.text || '댓글 내용이 없습니다.') }}</span>
+              <small class="sr-only">{{ statusLabel(comment.status) }}</small>
             </span>
-            <time>{{ displayTime(comment.timestamp) }}</time>
           </button>
         </li>
       </ul>
@@ -1034,7 +1070,7 @@ onUnmounted(() => {
           <svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>
         </button>
         <div class="chat-peer">
-          <span class="avatar" aria-hidden="true">{{ (visibleComments[0]?.username || '?').slice(0, 1).toUpperCase() }}</span>
+          <span class="avatar" :class="`tone-${avatarTone(visibleComments[0]?.username)}`" aria-hidden="true">{{ (visibleComments[0]?.username || '?').slice(0, 1).toUpperCase() }}</span>
           <h2 id="detailHeading" tabindex="-1">
             <span class="sr-only">댓글 상세 · </span>{{ visibleComments[0]?.username ? `@${visibleComments[0].username}` : '댓글 상세' }}
           </h2>
@@ -1094,7 +1130,7 @@ onUnmounted(() => {
           >{{ statusLabel(comment.status) }}</span>
 
           <div class="msg them">
-            <span class="avatar sm" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
+            <span class="avatar sm" :class="`tone-${avatarTone(comment.username)}`" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
             <div>
               <div class="msg-name">{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</div>
               <p class="bubble tail received-comment">{{ comment.text || '댓글 내용이 없습니다.' }}</p>

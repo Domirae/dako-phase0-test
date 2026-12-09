@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   color-scheme: light;
   font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   font-synthesis: none;
@@ -440,3 +440,51 @@ button.is-confirmed { background: #d9eee0; color: #17553b; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Comment inbox (iOS Messages-inspired). */
+.comments-list-view { padding-top: 14px; }
+.comments-list-view > h2.large-title { display: flex; align-items: center; gap: 9px; margin: 0 0 12px; font-size: 32px; font-weight: 800; letter-spacing: -.03em; }
+.large-title img { width: 32px; height: 32px; border-radius: 9px; }
+.filter-chips.segmented {
+  position: relative; display: grid; grid-template-columns: repeat(var(--seg-count, 4), 1fr); gap: 0; overflow: visible;
+  padding: 2px; border-radius: 10px; background: #e9ece9;
+}
+.segmented-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--seg-count, 4));
+  border-radius: 8px; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .12), 0 0 0 .5px rgba(0, 0, 0, .04);
+  transform: translateX(calc(var(--seg-index, 0) * 100%)); transition: transform .38s var(--ease-spring);
+}
+.filter-chips.segmented button {
+  position: relative; z-index: 1; min-height: 36px; padding: 6px 2px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink); font-size: 13px; font-weight: 600; white-space: nowrap;
+}
+.filter-chips.segmented button[aria-pressed="true"] { background: transparent; color: var(--ink); font-weight: 800; animation: none; }
+.filter-chips.segmented button:not(:disabled):active { background: transparent; transform: scale(.95); }
+.seg-count { margin-left: 4px; color: var(--muted); font-size: 11px; font-weight: 600; }
+.list-tools { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.list-tools .search-label { flex: 1; margin: 0; }
+.list-tools input[type="search"] { margin: 0; min-height: 38px; padding: 8px 12px; border: 0; border-radius: 10px; background: #e9ece9; font-size: 15px; }
+.list-tools .filter-label select { min-height: 38px; border: 0; border-radius: 10px; background: #e9ece9; }
+.comments-list-view .comment-list { margin-top: 6px; }
+.comments-list-view .comment-list li { border-bottom: 0; }
+.comments-list-view button.comment-row { align-items: center; gap: 10px; padding: 10px 0 0; border-radius: 0; }
+.comments-list-view .row-content { align-self: stretch; padding: 0 0 12px; border-bottom: .5px solid #cfd8d2; }
+.comments-list-view .row-top { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.comments-list-view .row-top strong { overflow: hidden; color: var(--ink); font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
+.comments-list-view .row-top time { margin-left: auto; flex: none; max-width: none; white-space: nowrap; color: var(--muted); font-size: 13px; font-weight: 400; }
+.comments-list-view .row-content > span:not(.row-top) { color: var(--muted); font-size: 14px; line-height: 1.35; }
+.unread-dot { flex: 0 0 10px; width: 10px; height: 10px; margin-left: -4px; border-radius: 50%; background: #0a84ff; transition: transform .3s var(--ease-spring); }
+.unread-dot.is-off { transform: scale(0); }
+.state-pill { flex: none; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-style: normal; font-weight: 700; }
+.state-pill.wait { background: #fff1d6; color: #8a5d00; }
+.state-pill.done { background: #dff5ea; color: var(--green-dark); }
+.state-pill.check { background: #ffe9e5; color: var(--danger); }
+.comments-list-view .avatar { flex-basis: 46px; width: 46px; height: 46px; font-size: 18px; }
+.avatar[class*="tone-"] { color: #fff; }
+.avatar.tone-0 { background: linear-gradient(180deg, #f4a28c, #e0705a); }
+.avatar.tone-1 { background: linear-gradient(180deg, #7fb2ef, #3d7fd0); }
+.avatar.tone-2 { background: linear-gradient(180deg, #c2a5ec, #8e6cc0); }
+.avatar.tone-3 { background: linear-gradient(180deg, #f3cf6b, #c9950f); }
+.avatar.tone-4 { background: linear-gradient(180deg, #6fd0b4, #2a9d8f); }
+.avatar.tone-5 { background: linear-gradient(180deg, #f59ab5, #d6608a); }
+@media (hover: hover) { .comments-list-view button.comment-row:hover { background: #eef3ef; } }
