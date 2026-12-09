@@ -1,6 +1,6 @@
 {
-  "name": "다코의 소통",
-  "short_name": "다코 소통",
+  "name": "잇답 - 댓글 답장",
+  "short_name": "잇답",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f5f7fa",
