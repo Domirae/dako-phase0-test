@@ -1,18 +1,21 @@
-const CACHE = 'dako-static-v14';
+const CACHE = 'dako-static-v15';
 const ASSETS = [
   './', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)));
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(
+    ASSETS.map((path) => new Request(path, { cache: 'reload' })),
+  )));
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(caches.keys().then((keys) => Promise.all(
     keys.filter((key) => key.startsWith('dako-static-') && key !== CACHE)
       .map((key) => caches.delete(key)),
-  )));
+  )).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', (event) => {
@@ -22,7 +25,8 @@ self.addEventListener('fetch', (event) => {
     || url.origin !== self.location.origin
     || !ASSETS.some((path) => new URL(path, self.registration.scope).href === url.href)
   ) return;
-  event.respondWith(fetch(event.request).catch(async () => {
+  // Pages serves fixed asset names with max-age=600; revalidate so deploys show up immediately.
+  event.respondWith(fetch(event.request, { cache: 'no-cache' }).catch(async () => {
     const cache = await caches.open(CACHE);
     return cache.match(event.request.url, { ignoreVary: true });
   }));
