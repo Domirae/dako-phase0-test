@@ -23,6 +23,7 @@ def main():
               JSON.stringify({token:'test-token', key:'test-key'}));"""
         )
         posts = []
+        fail_reply_check = [False]
 
         def meta(route):
             request = route.request
@@ -34,7 +35,10 @@ def main():
             elif "/88/comments" in request.url:
                 route.fulfill(json={"data": [{"id": "42", "username": "friend", "text": "좋아요!", "timestamp": "2026-01-01T10:00:00Z"}]})
             elif "/42/replies" in request.url:
-                route.fulfill(json={"data": [{"id": "900", "username": "dako_bubu", "timestamp": "2026-01-02T10:00:00Z"}] if posts else []})
+                if fail_reply_check[0]:
+                    route.fulfill(status=503, json={"error": {"code": 2}})
+                else:
+                    route.fulfill(json={"data": [{"id": "900", "username": "dako_bubu", "timestamp": "2026-01-02T10:00:00Z"}] if posts else []})
             else:
                 route.fulfill(json={"id": "123", "username": "dako_bubu"})
 
@@ -100,8 +104,19 @@ def main():
         assert stored["history"][0]["replyId"] == "900"
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="home"]').click()
+        page.evaluate("""() => {
+          const fetchOriginal = window.fetch;
+          window.fetch = (...args) => new Promise(resolve => setTimeout(resolve, 300))
+            .then(() => fetchOriginal(...args));
+        }""")
         page.locator("#sync").click()
+        expect(page.locator(".sync-progress")).to_be_visible()
+        expect(page.locator("#sync")).to_be_disabled()
+        expect(page.get_by_role("progressbar", name="계정 확인 진행 상황")).to_be_visible()
+        expect(page.get_by_role("progressbar", name="댓글 조회 진행 상황")).to_be_visible()
+        expect(page.get_by_role("progressbar", name="답글 확인 진행 상황")).to_be_visible()
         expect(page.locator("#notice")).to_have_text("댓글 업데이트를 완료했습니다.")
+        expect(page.locator(".sync-progress")).to_be_hidden()
         assert page.locator(".stats strong").first.inner_text() == "0"
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="comments"]').click()
@@ -116,6 +131,15 @@ def main():
         page.keyboard.press("Escape")
         assert page.locator("#mainNav").is_hidden()
         assert not errors, errors
+        fail_reply_check[0] = True
+        page.locator('.bottom-nav button[data-tab="home"]').click()
+        page.locator("#sync").click()
+        expect(page.locator("#notice")).to_contain_text("1개의 답글을 확인하지 못해 확인 필요로 표시했습니다.")
+        expect(page.locator("#notice")).to_have_class("error")
+        expect(page.locator(".sync-progress")).to_be_hidden()
+        expect(page.locator("#sync")).to_be_enabled()
+        assert page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1')).comments[0].status") == "확인 필요"
+        assert all("503" in error for error in errors), errors
         print("PASS: persisted state, responsive layouts, navigation, AI, publication, verification, sync, inline engagement")
         context.close()
 

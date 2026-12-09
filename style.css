@@ -81,6 +81,23 @@ header {
 main { padding: 0 24px; }
 #notice:not(:empty) { margin: 0 0 16px; padding: 14px 16px; border: 1px solid #c8dfd0; border-radius: 12px; background: #ebf5ee; color: #1b543d; font-size: 14px; }
 #notice.error { border-color: #eac6c1; background: #fff1ef; color: var(--danger); }
+.sync-progress {
+  margin: 0 0 18px; padding: 18px 20px; border: 1px solid #cfe2d4;
+  border-radius: 16px; background: #f0f7f1;
+}
+.sync-progress-heading { display: flex; align-items: center; gap: 12px; }
+.sync-progress-heading div { flex: 1; min-width: 0; }
+.sync-progress-heading strong { color: var(--ink); font-size: 15px; }
+.sync-progress-heading p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.sync-count { color: var(--green-dark); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sync-spinner {
+  width: 28px; height: 28px; flex: none; border: 3px solid #c7dfce; border-top-color: var(--green);
+  border-radius: 50%; animation: sync-spin 1s linear infinite;
+}
+.sync-progress-bar { display: block; width: 100%; height: 8px; margin-top: 16px; accent-color: var(--green); }
+.sync-help { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+@keyframes sync-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .sync-spinner { animation: none; } }
 .card { margin: 16px 0; padding: 22px; border: 1px solid var(--border); border-radius: 18px; background: white; }
 .hint { margin: 10px 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
 .empty { margin: 14px 0; padding: 34px 20px; border: 1px dashed #cbdad0; border-radius: 16px; background: white; color: var(--muted); text-align: center; font-size: 14px; }

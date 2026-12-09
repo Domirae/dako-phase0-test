@@ -42,6 +42,7 @@ const currentTab = ref('home');
 const menuOpen = ref(false);
 const busy = ref(false);
 const notice = reactive({ message: '', error: false });
+const syncProgress = reactive({ active: false, phase: '', done: 0, total: 0 });
 const commentFilter = ref('미답변 후보');
 const commentSort = ref('newest');
 const commentSearch = ref('');
@@ -182,21 +183,32 @@ function fileToBase64(file) {
 }
 
 async function sync() {
+  Object.assign(syncProgress, { active: true, phase: '계정 확인', done: 0, total: 0 });
+  try {
+    await syncComments();
+  } finally {
+    syncProgress.active = false;
+  }
+}
+
+async function syncComments() {
   const account = await meta(data.ig, { fields: 'id,username' });
   if (account.username?.toLowerCase() !== OWN_ACCOUNT) {
     throw new Error(`연결 계정이 ${OWN_ACCOUNT}인지 확인하세요.`);
   }
 
+  syncProgress.phase = '게시물 확인';
   const result = await meta(`${data.ig}/media`, {
     fields: 'id,caption,timestamp,permalink',
     limit: '10',
   });
   const posts = (result.data || []).slice(0, 10);
   const fresh = [];
+  Object.assign(syncProgress, { phase: '댓글 조회', done: 0, total: posts.length });
 
   for (let index = 0; index < posts.length; index += 1) {
     const post = posts[index];
-    showNotice(`게시물 ${index + 1}/${posts.length} 댓글 업데이트 중…`);
+    showNotice(`게시물 댓글 조회 ${index}/${posts.length} 완료`);
     const comments = await allPages(`${post.id}/comments`, {
       fields: 'id,text,username,timestamp',
       limit: '100',
@@ -223,6 +235,7 @@ async function sync() {
         };
       }
     }
+    syncProgress.done = index + 1;
   }
 
   data.comments = fresh;
@@ -230,6 +243,8 @@ async function sync() {
   const trackedComments = data.comments;
   let next = 0;
   let done = 0;
+  let uncertain = 0;
+  Object.assign(syncProgress, { phase: '답글 확인', done: 0, total: fresh.length });
   showNotice(`댓글 ${fresh.length}개 조회 완료. 답글 확인 0/${fresh.length}…`);
 
   async function checkReplies() {
@@ -255,8 +270,10 @@ async function sync() {
             : '미답변 후보';
       } catch {
         comment.status = '확인 필요';
+        uncertain += 1;
       }
       done += 1;
+      syncProgress.done = done;
       showNotice(`댓글 ${fresh.length}개 조회 완료. 답글 확인 ${done}/${fresh.length}…`);
       if (done % 10 === 0) save();
     }
@@ -266,7 +283,11 @@ async function sync() {
     Array.from({ length: Math.min(4, fresh.length) }, () => checkReplies()),
   );
   commentIndex.value = 0;
-  if (save()) showNotice('댓글 업데이트를 완료했습니다.');
+  if (save()) {
+    showNotice(uncertain
+      ? `댓글 업데이트 완료. ${uncertain}개의 답글을 확인하지 못해 확인 필요로 표시했습니다.`
+      : '댓글 업데이트를 완료했습니다.', uncertain > 0);
+  }
 }
 
 async function publishReply(comment) {
@@ -723,6 +744,20 @@ onUnmounted(() => {
     <div id="notice" role="status" :class="{ error: notice.error }">
       {{ notice.message }}
     </div>
+    <div v-if="syncProgress.active" class="sync-progress" aria-label="댓글 업데이트 진행 상황">
+      <div class="sync-progress-heading">
+        <span class="sync-spinner" aria-hidden="true"></span>
+        <div><strong>댓글을 업데이트하고 있어요</strong><p>{{ syncProgress.phase }}</p></div>
+        <span v-if="syncProgress.total" class="sync-count">{{ syncProgress.done }} / {{ syncProgress.total }}</span>
+      </div>
+      <progress
+        class="sync-progress-bar"
+        :value="syncProgress.total ? syncProgress.done : null"
+        :max="syncProgress.total || 1"
+        :aria-label="`${syncProgress.phase} 진행 상황`"
+      ></progress>
+      <p class="sync-help">게시물과 답글을 차례로 확인하고 있어요. 잠시만 기다려 주세요.</p>
+    </div>
 
     <section v-show="currentTab === 'home'" id="home">
       <div class="home-summary">
@@ -734,7 +769,7 @@ onUnmounted(() => {
           <p class="home-intro">한 번의 답장으로, 대화를 이어가요.</p>
           <button id="sync" type="button" :disabled="busy" @click="run(sync)">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
-            {{ busy ? '댓글 업데이트 중' : '댓글 업데이트' }}
+            {{ syncProgress.active ? '업데이트 중' : '댓글 업데이트' }}
           </button>
         </div>
         <div class="summary-panel">
