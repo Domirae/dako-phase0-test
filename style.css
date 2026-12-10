@@ -200,8 +200,15 @@ label.image-option, label.remember-option { display: flex; align-items: center; 
 .actions button { flex: 1 1 120px; }
 /* Comment detail reads like a conversation (iMessage-inspired). */
 .comment-detail-view {
-  --chat-bg: var(--canvas); --them: var(--fill); --chat-pad: max(16px, calc((100vw - 700px) / 2 + 16px));
-  position: fixed; z-index: 12; inset: var(--app-header-h, 86px) 0 0; display: flex; flex-direction: column; background: var(--chat-bg);
+  --chat-bg: var(--canvas); --them: rgba(255, 255, 255, .74); --chat-pad: max(16px, calc((100vw - 700px) / 2 + 16px));
+  position: fixed; z-index: 12; inset: var(--app-header-h, 86px) 0 0; display: flex; flex-direction: column;
+  background:
+    radial-gradient(60% 45% at 8% 12%, rgba(250, 126, 30, .16), transparent 70%),
+    radial-gradient(55% 50% at 95% 22%, rgba(214, 41, 118, .14), transparent 70%),
+    radial-gradient(70% 55% at 85% 95%, rgba(79, 91, 213, .16), transparent 70%),
+    radial-gradient(60% 50% at 10% 85%, rgba(150, 47, 191, .13), transparent 70%),
+    linear-gradient(180deg, #fbf9fc, #f4f4fa);
+  background-attachment: fixed;
 }
 body.chat-open { overflow: hidden; }
 .comment-detail-view #commentList { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--chat-pad); }
@@ -245,7 +252,7 @@ img.avatar.sm { border-radius: 50%; }
   position: relative; margin: 0; padding: 8px 13px; border-radius: 19px;
   font-size: 16px; line-height: 1.38; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere;
 }
-.them .bubble { background: var(--them); color: var(--ink); }
+.them .bubble { background: var(--them); color: var(--ink); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); }
 .me .bubble { background: linear-gradient(180deg, #a033ff 0%, #6a5cff 45%, #3797f0 100%); color: #fff; }
 .bubble.tail::before {
   position: absolute; bottom: 0; width: 17px; height: 21px; content: "";
@@ -489,7 +496,7 @@ button.is-confirmed { background: var(--accent-soft); color: #00376b; }
 .comments-list-view .row-top strong { overflow: hidden; color: var(--ink); font-size: 16px; text-overflow: ellipsis; white-space: nowrap; }
 .comments-list-view .row-top time { margin-left: auto; flex: none; max-width: none; white-space: nowrap; color: var(--muted); font-size: 13px; font-weight: 400; }
 .comments-list-view .row-content > span:not(.row-top) { color: var(--muted); font-size: 14px; line-height: 1.35; }
-.unread-dot { flex: 0 0 10px; width: 10px; height: 10px; margin-left: -4px; border-radius: 50%; background: #0a84ff; transition: transform .3s var(--ease-spring); }
+.unread-dot { flex: 0 0 10px; width: 10px; height: 10px; margin-left: 2px; border-radius: 50%; background: #0a84ff; transition: transform .3s var(--ease-spring); }
 .unread-dot.is-off { transform: scale(0); }
 .state-pill { flex: none; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-style: normal; font-weight: 700; }
 .state-pill.wait { background: #fff1d6; color: #8a5d00; }
@@ -613,4 +620,26 @@ button.confirm-cancel { background: var(--fill); color: var(--ink); }
   @keyframes splash-logo { 0% { opacity: 0; transform: scale(.3) rotate(-18deg); } 60% { opacity: 1; } }
   @keyframes splash-rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
   @keyframes splash-glow { 0% { opacity: 0; transform: scale(.4); } 50% { opacity: 1; } 100% { opacity: .7; transform: scale(1.1); } }
+}
+
+/* Chat wallpaper: frosted surfaces over a soft Instagram-toned glow. */
+.chat-thread a.post-ctx, .chat-thread > .tag, .suggest button:not(.primary), a.chip-link, textarea.visit-description {
+  background: rgba(255, 255, 255, .62); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px);
+}
+.comment-detail-view .composer { background: rgba(255, 255, 255, .72); }
+.comment-detail-view .chat-head { background: rgba(255, 255, 255, .6); }
+@media (prefers-color-scheme: dark) {
+  .comment-detail-view {
+    --them: rgba(44, 44, 48, .72);
+    background:
+      radial-gradient(60% 45% at 8% 12%, rgba(250, 126, 30, .14), transparent 70%),
+      radial-gradient(55% 50% at 95% 22%, rgba(214, 41, 118, .16), transparent 70%),
+      radial-gradient(70% 55% at 85% 95%, rgba(79, 91, 213, .2), transparent 70%),
+      radial-gradient(60% 50% at 10% 85%, rgba(150, 47, 191, .16), transparent 70%),
+      linear-gradient(180deg, #08070b, #0c0b12);
+    background-attachment: fixed;
+  }
+  .chat-thread a.post-ctx, .chat-thread > .tag, .suggest button:not(.primary), a.chip-link, textarea.visit-description { background: rgba(44, 44, 48, .62); }
+  .comment-detail-view .composer, .comment-detail-view .chat-head { background: rgba(12, 12, 16, .66); }
+  .tag, .tag.status-done { color: var(--green-dark); }
 }
