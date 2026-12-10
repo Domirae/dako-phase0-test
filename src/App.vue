@@ -39,6 +39,25 @@ const accountIdInput = ref(data.ig);
 const styleInput = ref(data.style);
 const modelInput = ref(data.model);
 const rememberKeys = ref(Boolean(token.value || key.value));
+const connectedUsername = ref('');
+const loginHelp = ref('');
+const LOGIN_FIELDS = [
+  {
+    name: 'loginAccountId', icon: 'user', type: 'text', inputmode: 'numeric', autocomplete: 'username',
+    placeholder: 'Instagram 계정 숫자 ID', required: true, model: accountIdInput,
+    help: 'Meta 비즈니스 설정이나 Graph API 탐색기에서 확인할 수 있는 Instagram 비즈니스 계정의 숫자 ID예요.',
+  },
+  {
+    name: 'loginMetaToken', icon: 'key', type: 'password', autocomplete: 'current-password',
+    placeholder: 'Meta 액세스 토큰', required: true, model: tokenInput,
+    help: 'Instagram 댓글 읽기·답글 권한이 포함된 Meta 액세스 토큰이에요. Meta API를 호출할 때만 사용돼요.',
+  },
+  {
+    name: 'loginGeminiKey', icon: 'sparkle', type: 'password', autocomplete: 'off',
+    placeholder: 'Gemini API 키', required: false, model: keyInput,
+    help: 'AI 추천 답글을 만들 때만 필요해요. 나중에 설정에서 입력해도 돼요.',
+  },
+];
 const currentTab = ref('home');
 const menuOpen = ref(false);
 const busy = ref(false);
@@ -344,6 +363,21 @@ async function sync() {
   }
 }
 
+function safeImageUrl(value) {
+  try {
+    return new URL(value).protocol === 'https:' ? value : '';
+  } catch {
+    return '';
+  }
+}
+
+const QUICK_EMOJIS = ['❤️', '🥰', '💕', '✨', '👏'];
+const MORE_EMOJIS = ['🤍', '🩷', '💗', '🫶', '🙌', '😊', '😍', '🙏', '🔥', '😂'];
+const emojiExpanded = ref(false);
+const handledPercent = computed(() => (data.comments.length
+  ? Math.round(((data.comments.length - pendingCount.value) / data.comments.length) * 100)
+  : 0));
+
 async function syncComments() {
   const account = await meta(data.ig, { fields: 'id,username' });
   if (account.username?.toLowerCase() !== OWN_ACCOUNT) {
@@ -352,7 +386,7 @@ async function syncComments() {
 
   syncProgress.phase = '게시물 확인';
   const result = await meta(`${data.ig}/media`, {
-    fields: 'id,caption,timestamp,permalink',
+    fields: 'id,caption,timestamp,permalink,media_type,media_url,thumbnail_url',
     limit: '10',
   });
   const posts = (result.data || []).slice(0, 10);
@@ -373,6 +407,7 @@ async function syncComments() {
         ...comment,
         postCaption: post.caption || '',
         postUrl: post.permalink || '',
+        postImage: safeImageUrl(post.media_type === 'VIDEO' ? post.thumbnail_url : post.media_url),
         status: '확인 필요',
         draft: previous?.draft || '',
         sendLock: previous?.sendLock || null,
@@ -885,7 +920,7 @@ async function saveSettings() {
   const accountId = accountIdInput.value.trim();
   if (accountId && !/^\d+$/.test(accountId)) {
     showNotice('Instagram 계정 ID는 숫자로 입력하세요.', true);
-    return;
+    return false;
   }
 
   const nextToken = tokenInput.value.trim() || token.value;
@@ -897,7 +932,7 @@ async function saveSettings() {
       message: '암호화된 보관함이 아니며 이 기기에 접근하는 사람이나 악성 코드에 노출될 수 있습니다.',
       confirmLabel: '저장하기',
     }))
-  ) return;
+  ) return false;
 
   try {
     if (rememberKeys.value) {
@@ -910,7 +945,7 @@ async function saveSettings() {
     }
   } catch {
     showNotice('기기에 저장하지 못했습니다. 브라우저 저장 설정을 확인하세요.', true);
-    return;
+    return false;
   }
   data.ig = accountId;
   data.style = styleInput.value.trim();
@@ -919,7 +954,26 @@ async function saveSettings() {
   key.value = nextKey;
   tokenInput.value = '';
   keyInput.value = '';
-  if (save()) showNotice('설정을 적용했습니다.');
+  if (!save()) return false;
+  showNotice('설정을 적용했습니다.');
+  return true;
+}
+
+async function connectAccount() {
+  if (!/^\d+$/.test(accountIdInput.value.trim())) {
+    showNotice('Instagram 계정 숫자 ID를 입력하세요.', true);
+    return;
+  }
+  if (!tokenInput.value.trim()) {
+    showNotice('Meta 토큰을 입력하세요.', true);
+    return;
+  }
+  if (!(await saveSettings())) return;
+  await run(async () => {
+    const account = await meta(data.ig, { fields: 'username' });
+    connectedUsername.value = account.username || '';
+    showNotice(account.username ? `@${account.username} 계정에 연결했어요.` : '계정에 연결했어요.');
+  });
 }
 
 function forgetKeys() {
@@ -1069,7 +1123,7 @@ onUnmounted(() => {
   </header>
 
   <main id="mainContent" :style="{ '--nav-dir': navDirection }">
-    <div id="notice" role="status" :class="{ error: notice.error, floating: commentDetail && currentTab === 'comments' }">
+    <div id="notice" role="status" :class="{ error: notice.error, floating: commentDetail && currentTab === 'comments', 'on-login': !token && currentTab === 'home' }">
       <Transition name="notice">
         <p v-if="notice.message" :key="String(notice.error)" class="notice-message">
           <span>{{ notice.message }}</span>
@@ -1106,58 +1160,116 @@ onUnmounted(() => {
 
     <Transition name="view" appear>
     <section v-show="currentTab === 'home'" id="home">
-      <div class="home-summary">
-        <div class="card-heading">
-          <div>
-            <span class="eyebrow">{{ todayLabel }}</span>
-            <h2 tabindex="-1">오늘의 소통</h2>
+      <div v-if="!token" class="login-screen">
+        <p class="login-wordmark">잇답</p>
+        <svg class="login-hero" viewBox="0 0 220 170" aria-hidden="true">
+          <defs>
+            <linearGradient id="lgBack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b39bff"/><stop offset="1" stop-color="#6c5cff"/></linearGradient>
+            <linearGradient id="lgFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset=".5" stop-color="#ff3d8b"/><stop offset="1" stop-color="#ff9a3d"/></linearGradient>
+            <radialGradient id="lgShine" cx=".3" cy=".25" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+          </defs>
+          <g>
+            <path d="M38 20h70a32 32 0 0 1 32 32v26a32 32 0 0 1-32 32H62l-24 18 4-19a32 32 0 0 1-28-31V52a32 32 0 0 1 32-32Z" fill="url(#lgBack)"/>
+            <path d="M38 20h70a32 32 0 0 1 32 32v26a32 32 0 0 1-32 32H62l-24 18 4-19a32 32 0 0 1-28-31V52a32 32 0 0 1 32-32Z" fill="url(#lgShine)"/>
+            <path d="M104 44h66a34 34 0 0 1 34 34v30a34 34 0 0 1-34 34h-4l6 20-26-20h-42a34 34 0 0 1-34-34V78a34 34 0 0 1 34-34Z" fill="url(#lgFront)"/>
+            <path d="M104 44h66a34 34 0 0 1 34 34v30a34 34 0 0 1-34 34h-4l6 20-26-20h-42a34 34 0 0 1-34-34V78a34 34 0 0 1 34-34Z" fill="url(#lgShine)"/>
+            <path d="M137 116s-26-15-26-32a14 14 0 0 1 26-7 14 14 0 0 1 26 7c0 17-26 32-26 32Z" fill="#fff"/>
+          </g>
+        </svg>
+        <h2 class="login-title">인스타그램 계정을<br>연결하고 시작해요</h2>
+        <p class="login-sub">댓글 확인부터 AI 답글까지,<br>잇답이 소통을 더 쉽게 도와드릴게요.</p>
+        <form class="login-form" @submit.prevent="connectAccount">
+          <div v-for="field in LOGIN_FIELDS" :key="field.name" class="login-field-wrap">
+            <label class="login-field">
+              <svg v-if="field.icon === 'user'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+              <svg v-else-if="field.icon === 'key'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/></svg>
+              <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2 5.5L19.5 10 14 12l-2 5.5L10 12 4.5 10 10 8.5z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+              <input
+                v-model="field.model.value"
+                :name="field.name"
+                :type="field.type"
+                :inputmode="field.inputmode"
+                :autocomplete="field.autocomplete"
+                :placeholder="field.placeholder"
+                :aria-label="field.placeholder"
+                :required="field.required"
+              >
+              <span v-if="!field.required" class="login-optional">선택</span>
+            </label>
+            <button
+              type="button"
+              class="login-help"
+              :aria-label="`${field.placeholder} 도움말`"
+              :aria-expanded="String(loginHelp === field.name)"
+              @click="loginHelp = loginHelp === field.name ? '' : field.name"
+            ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.5M12 17h.01"/></svg></button>
+            <p v-if="loginHelp === field.name" class="login-help-text">{{ field.help }}</p>
           </div>
-          <p class="home-intro">한 번의 답장으로, 대화를 이어가요.</p>
-          <button id="sync" type="button" :class="{ 'is-syncing': syncProgress.active }" :disabled="busy" @click="run(sync)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
-            {{ syncProgress.active ? '업데이트 중' : '댓글 업데이트' }}
+          <label class="login-toggle">
+            <span>이 기기에서 로그인 유지</span>
+            <input v-model="rememberKeys" type="checkbox" role="switch">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+          <button type="submit" class="login-submit" :disabled="busy">
+            계정 연결하기
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
-        </div>
-        <div class="summary-panel">
-          <div class="summary-label">
-            <span class="summary-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3-.5L4 20l1.2-4A8 8 0 1 1 20 11.5Z"/><path d="M8 11.5h8"/></svg>
-            </span>
-            <span>지금 이어갈 대화</span>
-          </div>
-          <div class="stats">
-            <div><strong aria-hidden="true">{{ shownPending }}</strong><span class="sr-only">{{ pendingCount }}</span><small>답변 대기</small></div>
-            <div><strong aria-hidden="true">{{ shownContacts }}</strong><span class="sr-only">{{ contactsCount }}</span><small>답방 대기</small></div>
-          </div>
-          <button class="summary-link" type="button" @click="openTab('comments')">댓글 확인하기 <span aria-hidden="true">→</span></button>
-        </div>
-        <p class="hint summary-hint">최근 게시물 10개의 댓글을 기준으로 보여드려요.</p>
+        </form>
       </div>
-      <div class="recent-section">
-        <div class="section-heading">
-          <h2>최근 받은 댓글</h2>
-          <button class="text-button" type="button" @click="openTab('comments')">전체 보기</button>
-        </div>
-        <p v-if="!recentComments.length" class="empty">댓글이 없어요. 위에서 댓글을 업데이트해 주세요.</p>
-        <ul v-else class="comment-list">
-          <li v-for="(comment, index) in recentComments" :key="comment.id" :style="{ '--i': index }">
-            <button type="button" class="comment-row" @click="openComment(comment, true)">
-              <span class="avatar" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
-              <span class="row-content">
-                <strong>{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</strong>
-                <span>{{ comment.text || '댓글 내용이 없습니다.' }}</span>
-                <small>{{ statusLabel(comment.status) }}</small>
-              </span>
-              <time>{{ displayTime(comment.timestamp) }}</time>
+      <template v-else>
+        <div class="home-summary">
+          <div class="card-heading">
+            <div>
+              <span class="eyebrow">{{ todayLabel }}</span>
+              <h2 tabindex="-1">오늘의 소통</h2>
+            </div>
+            <p class="home-intro">한 번의 답장으로, 대화를 이어가요.</p>
+            <button id="sync" type="button" :class="{ 'is-syncing': syncProgress.active }" :disabled="busy" @click="run(sync)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
+              {{ syncProgress.active ? '업데이트 중' : '댓글 업데이트' }}
             </button>
-          </li>
-        </ul>
-      </div>
-      <div class="card connection-card">
-        <h2>연결 상태</h2>
-        <p>{{ stateText }}</p>
-        <button class="text-button" type="button" @click="openTab('settings')">연결 설정</button>
-      </div>
+          </div>
+          <div class="summary-panel">
+            <div class="summary-label">
+              <span class="summary-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3-.5L4 20l1.2-4A8 8 0 1 1 20 11.5Z"/><path d="M8 11.5h8"/></svg>
+              </span>
+              <span>지금 이어갈 대화</span>
+            </div>
+            <div class="stats">
+              <div><strong aria-hidden="true">{{ shownPending }}</strong><span class="sr-only">{{ pendingCount }}</span><small>답변 대기</small></div>
+              <div><strong aria-hidden="true">{{ shownContacts }}</strong><span class="sr-only">{{ contactsCount }}</span><small>답방 대기</small></div>
+            </div>
+            <button class="summary-link" type="button" @click="openTab('comments')">댓글 확인하기 <span aria-hidden="true">→</span></button>
+          </div>
+          <p class="hint summary-hint">최근 게시물 10개의 댓글을 기준으로 보여드려요.</p>
+        </div>
+        <div class="recent-section">
+          <div class="section-heading">
+            <h2>최근 받은 댓글</h2>
+            <button class="text-button" type="button" @click="openTab('comments')">전체 보기</button>
+          </div>
+          <p v-if="!recentComments.length" class="empty">댓글이 없어요. 위에서 댓글을 업데이트해 주세요.</p>
+          <ul v-else class="comment-list">
+            <li v-for="(comment, index) in recentComments" :key="comment.id" :style="{ '--i': index }">
+              <button type="button" class="comment-row" @click="openComment(comment, true)">
+                <span class="avatar" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
+                <span class="row-content">
+                  <strong>{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</strong>
+                  <span>{{ comment.text || '댓글 내용이 없습니다.' }}</span>
+                  <small>{{ statusLabel(comment.status) }}</small>
+                </span>
+                <time>{{ displayTime(comment.timestamp) }}</time>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <div class="card connection-card">
+          <h2>연결 상태</h2>
+          <p>{{ connectedUsername ? `@${connectedUsername} 연결됨 · ` : '' }}{{ stateText }}</p>
+          <button class="text-button" type="button" @click="openTab('settings')">연결 설정</button>
+        </div>
+      </template>
     </section>
     </Transition>
 
@@ -1239,12 +1351,18 @@ onUnmounted(() => {
         <button type="button" class="back-button" aria-label="댓글 목록으로 돌아가기" @click="closeComment">
           <svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>
         </button>
+        <span class="avatar" :class="`tone-${avatarTone(visibleComments[0]?.username)}`" aria-hidden="true">{{ (visibleComments[0]?.username || '?').slice(0, 1).toUpperCase() }}</span>
         <div class="chat-peer">
-          <span class="avatar" :class="`tone-${avatarTone(visibleComments[0]?.username)}`" aria-hidden="true">{{ (visibleComments[0]?.username || '?').slice(0, 1).toUpperCase() }}</span>
           <h2 id="detailHeading" tabindex="-1">
             <span class="sr-only">댓글 상세 · </span>{{ visibleComments[0]?.username ? `@${visibleComments[0].username}` : '댓글 상세' }}
           </h2>
-          <small aria-live="polite">{{ sortedComments.length ? `${commentIndex + 1} / ${sortedComments.length}` : '' }}</small>
+          <div class="chat-progress">
+            <small aria-live="polite">{{ sortedComments.length ? `${commentIndex + 1} / ${sortedComments.length}` : '' }}</small>
+            <span class="chat-progress-track" role="progressbar" aria-label="댓글 처리 진행률" :aria-valuenow="handledPercent" aria-valuemin="0" aria-valuemax="100">
+              <span :style="{ width: `${handledPercent}%` }"></span>
+            </span>
+            <small>처리 {{ handledPercent }}%</small>
+          </div>
         </div>
         <div class="chat-nav">
           <button
@@ -1279,18 +1397,31 @@ onUnmounted(() => {
           class="comment-card chat-thread"
           :class="cardMotion && `card-${cardMotion}`"
         >
-          <p class="chat-info"><b>내 게시글</b>에 달린 댓글<br>{{ displayTime(comment.timestamp) }}</p>
-          <a
-            v-if="commentLink(comment)"
+          <p class="chat-info">내 게시글에 달린 댓글 · {{ displayTime(comment.timestamp) }}</p>
+          <component
+            :is="commentLink(comment) ? 'a' : 'div'"
             class="post-ctx"
-            :href="commentLink(comment)"
-            target="_blank"
-            rel="noopener noreferrer"
+            :href="commentLink(comment) || null"
+            :target="commentLink(comment) ? '_blank' : null"
+            :rel="commentLink(comment) ? 'noopener noreferrer' : null"
           >
-            <span class="post-ctx-thumb" aria-hidden="true"></span>
-            <span>{{ comment.postCaption || '내 게시글 보러 가기' }}</span>
-            <span aria-hidden="true">↗</span>
-          </a>
+            <img
+              v-if="comment.postImage"
+              class="post-ctx-thumb"
+              :src="comment.postImage"
+              alt=""
+              width="48"
+              height="48"
+              loading="lazy"
+              referrerpolicy="no-referrer"
+              @error="comment.postImage = ''"
+            >
+            <span v-else class="post-ctx-thumb is-empty" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+            </span>
+            <span class="post-ctx-text">{{ comment.postCaption || '내 게시글 보러 가기' }}</span>
+            <svg v-if="commentLink(comment)" class="post-ctx-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </component>
           <span
             class="tag"
             :class="{
@@ -1299,17 +1430,16 @@ onUnmounted(() => {
             }"
           >{{ statusLabel(comment.status) }}</span>
 
+          <div class="msg-name">{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</div>
           <div class="msg them">
-            <span class="avatar sm" :class="`tone-${avatarTone(comment.username)}`" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
-            <div>
-              <div class="msg-name">{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</div>
-              <p class="bubble tail received-comment">{{ comment.text || '댓글 내용이 없습니다.' }}</p>
-            </div>
+            <span class="avatar" :class="`tone-${avatarTone(comment.username)}`" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
+            <p class="bubble received-comment">{{ comment.text || '댓글 내용이 없습니다.' }}</p>
+            <time class="msg-time" :datetime="comment.timestamp">{{ shortTime(comment.timestamp) }}</time>
           </div>
 
           <template v-if="comment.sendLock || comment.status === '답변 있음'">
             <div class="msg me">
-              <p class="bubble tail">{{ comment.replyText || (comment.sendLock ? comment.draft : '') || '이 댓글에 답글을 남겼어요' }}</p>
+              <p class="bubble">{{ comment.replyText || (comment.sendLock ? comment.draft : '') || '이 댓글에 답글을 남겼어요' }}</p>
             </div>
             <p
               class="receipt"
@@ -1324,87 +1454,87 @@ onUnmounted(() => {
             </div>
           </template>
 
-          <template v-if="canVisit(comment) && (comment.sendLock?.state === 'confirmed' || comment.status === '답변 있음')">
-            <div class="chat-divider">그다음, 답방</div>
-            <div v-if="getEngagement(comment).loading" class="msg them">
-              <img class="avatar sm" :src="`${BASE_URL}icons/icon.svg`" alt="">
-              <p class="bubble tail" aria-label="최신 게시글을 찾는 중"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></p>
+          <section
+            v-if="canVisit(comment) && (comment.sendLock?.state === 'confirmed' || comment.status === '답변 있음')"
+            class="visit-panel"
+            aria-label="답방"
+          >
+            <p class="visit-eyebrow">그다음, 답방</p>
+            <div class="visit-head">
+              <img :src="`${BASE_URL}icons/icon.svg`" alt="" width="28" height="28">
+              <p v-if="getEngagement(comment).loading" aria-live="polite">
+                최신 게시글을 찾고 있어요 <span class="typing" aria-hidden="true"><i></i><i></i><i></i></span>
+              </p>
+              <p v-else-if="getEngagement(comment).previewText"><b>{{ comment.username }}</b>님의 최신 게시글이에요! 답방 하러 가볼까요?</p>
+              <p v-else-if="getEngagement(comment).lookupError">게시글을 불러오지 못했어요. 프로필에서 최신 게시글을 보고 내용을 알려주세요.</p>
+              <p v-else><b>{{ comment.username }}</b>님에게 답방하러 가볼까요?</p>
             </div>
-            <template v-else>
-              <div class="msg-name itdap-name">잇답</div>
-              <div class="msg them">
-                <img class="avatar sm" :src="`${BASE_URL}icons/icon.svg`" alt="">
-                <p v-if="getEngagement(comment).previewText" class="bubble tail"><b>{{ comment.username }}</b>님의 최신 게시글이에요!
-답방 하러 가볼까요?</p>
-                <p v-else-if="getEngagement(comment).lookupError" class="bubble tail">게시글을 불러오지 못했어요.
-프로필에서 최신 게시글을 보고 내용을 알려주세요.</p>
-                <p v-else class="bubble tail"><b>{{ comment.username }}</b>님에게 답방하러 가볼까요?</p>
-              </div>
-              <div v-if="getEngagement(comment).previewText" class="msg them">
-                <span class="avatar-slot" aria-hidden="true"></span>
-                <a
-                  class="link-card"
-                  :href="getEngagement(comment).postUrl || profileUrl(comment.username)"
-                  target="_blank"
-                  rel="noopener noreferrer"
+
+            <template v-if="!getEngagement(comment).loading">
+              <a
+                v-if="getEngagement(comment).previewText"
+                class="post-ctx visit-post"
+                :href="getEngagement(comment).postUrl || profileUrl(comment.username)"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <img
+                  v-if="getEngagement(comment).imageUrl"
+                  class="post-ctx-thumb"
+                  :src="getEngagement(comment).imageUrl"
+                  alt="조회한 게시물 미리보기"
+                  width="48"
+                  height="48"
+                  loading="lazy"
+                  referrerpolicy="no-referrer"
+                  @error="getEngagement(comment).imageUrl = ''"
                 >
-                  <img
-                    v-if="getEngagement(comment).imageUrl"
-                    :src="getEngagement(comment).imageUrl"
-                    alt="조회한 게시물 미리보기"
-                    width="240"
-                    height="240"
-                    loading="lazy"
-                    referrerpolicy="no-referrer"
-                    @error="getEngagement(comment).imageUrl = ''"
-                  >
-                  <span v-else class="link-card-fallback" aria-hidden="true"></span>
-                  <span class="link-card-meta">
-                    <span class="preview-text">{{ getEngagement(comment).previewText }}</span>
-                    <small>instagram.com/{{ comment.username }}</small>
-                  </span>
-                </a>
-              </div>
-              <div v-else class="suggest left">
-                <a class="chip-link" :href="profileUrl(comment.username)" target="_blank" rel="noopener noreferrer">프로필 열기 ↗</a>
-                <button type="button" :disabled="busy" @click="loadVisitPost(comment)">
-                  {{ getEngagement(comment).lookupError ? '다시 불러오기' : '✦ 최신 게시글 불러오기' }}
-                </button>
-              </div>
-              <textarea
-                v-if="!getEngagement(comment).previewText"
-                v-model="getEngagement(comment).description"
-                class="visit-description"
-                rows="2"
-                aria-label="최신 게시물 설명"
-                placeholder="최신 게시물의 내용을 간단히 적어주세요"
-              ></textarea>
+                <span v-else class="post-ctx-thumb is-empty" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="m21 15-5-5L5 21"/></svg>
+                </span>
+                <span class="post-ctx-text">{{ getEngagement(comment).previewText }}</span>
+                <svg class="post-ctx-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </a>
+              <template v-else>
+                <div class="suggest left">
+                  <a class="chip-link" :href="profileUrl(comment.username)" target="_blank" rel="noopener noreferrer">프로필 열기 ↗</a>
+                  <button type="button" :disabled="busy" @click="loadVisitPost(comment)">
+                    {{ getEngagement(comment).lookupError ? '다시 불러오기' : '최신 게시글 불러오기' }}
+                  </button>
+                </div>
+                <textarea
+                  v-model="getEngagement(comment).description"
+                  class="visit-description"
+                  rows="2"
+                  aria-label="최신 게시물 설명"
+                  placeholder="최신 게시물의 내용을 간단히 적어주세요"
+                ></textarea>
+              </template>
               <label v-if="getEngagement(comment).imageUrl" class="image-option">
                 <input v-model="getEngagement(comment).useImage" type="checkbox">
                 게시물 사진도 참고하기
               </label>
             </template>
 
-            <div v-if="aiPending === `visit-${comment.id}`" class="msg me">
-              <p class="bubble tail draft" aria-label="답방 댓글 만드는 중"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></p>
+            <div v-if="aiPending === `visit-${comment.id}`" class="visit-draft-wrap">
+              <p class="visit-draft is-typing" aria-label="답방 댓글 만드는 중"><span class="typing" aria-hidden="true"><i></i><i></i><i></i></span></p>
             </div>
-            <template v-else-if="getEngagement(comment).draft">
-              <div class="msg me">
-                <textarea
-                  v-model="getEngagement(comment).draft"
-                  class="bubble draft visit-draft"
-                  :class="{ 'is-done': contactDone(comment) }"
-                  rows="3"
-                  aria-label="답방 추천 댓글"
-                  @input="autoGrow"
-                ></textarea>
-              </div>
+            <div v-else-if="getEngagement(comment).draft" class="visit-draft-wrap">
+              <textarea
+                v-model="getEngagement(comment).draft"
+                class="visit-draft"
+                :class="{ 'is-done': contactDone(comment) }"
+                rows="3"
+                aria-label="답방 추천 댓글"
+                @input="autoGrow"
+              ></textarea>
               <p class="receipt" :class="{ 'confirmed-hint': contactDone(comment) }">
                 {{ contactDone(comment) ? '✓ 답방 완료' : 'AI 추천 초안 · 인스타그램에 직접 남겨주세요' }}
               </p>
-            </template>
+            </div>
+            <p v-else-if="contactDone(comment)" class="receipt confirmed-hint">✓ 답방 완료</p>
 
-            <div v-if="!getEngagement(comment).loading" class="suggest">
+            <div v-if="!getEngagement(comment).loading" class="visit-actions">
               <template v-if="contactDone(comment)">
                 <button
                   type="button"
@@ -1430,25 +1560,12 @@ onUnmounted(() => {
                   :class="{ 'is-confirmed': copiedId === comment.id }"
                   @click="copyText(getEngagement(comment).draft, comment.id)"
                 >{{ copiedId === comment.id ? '✓ 복사됨' : '복사' }}</button>
-                <button
-                  type="button"
-                  class="primary"
-                  @click="completeContact(comment)"
-                >남겼어요 ✓</button>
+                <button type="button" class="primary" @click="completeContact(comment)">남겼어요 ✓</button>
               </template>
               <template v-else-if="aiPending !== `visit-${comment.id}`">
                 <button
                   type="button"
-                  :disabled="commentIndex >= sortedComments.length - 1"
-                  @click="moveComment(1)"
-                >나중에</button>
-                <button
-                  type="button"
-                  @click="completeContact(comment)"
-                >직접 남겼어요 ✓</button>
-                <button
-                  type="button"
-                  class="primary"
+                  class="ai-wide"
                   :disabled="busy"
                   @click="runAi(
                     `visit-${comment.id}`,
@@ -1457,37 +1574,55 @@ onUnmounted(() => {
                     (text) => { getEngagement(comment).draft = text; },
                     '#commentList .visit-draft',
                   )"
-                >✦ 답방 댓글 만들어줘</button>
+                ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg>AI 답방 댓글 만들어줘</button>
+                <button
+                  type="button"
+                  :disabled="commentIndex >= sortedComments.length - 1"
+                  @click="moveComment(1)"
+                >나중에</button>
+                <button type="button" @click="completeContact(comment)">직접 남겼어요 ✓</button>
               </template>
             </div>
-          </template>
+          </section>
 
-          <div v-if="!comment.sendLock" class="composer">
-            <div class="emoji-bar" aria-label="자주 쓰는 하트 이모티콘">
+          <div v-if="!comment.sendLock && comment.status !== '답변 있음'" class="composer">
+            <button
+              class="ai-wide"
+              type="button"
+              :disabled="busy"
+              :aria-busy="aiPending === `reply-${comment.id}` ? 'true' : null"
+              @click="runAi(
+                `reply-${comment.id}`,
+                () => generateComment(comment),
+                () => comment.draft,
+                (text) => { comment.draft = text; },
+                '#commentList .reply-input',
+              )"
+            >
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg>
+              {{ aiPending === `reply-${comment.id}` ? 'AI가 답글을 쓰는 중…' : ((comment.draft || '').trim() ? 'AI 추천 답글 다시 만들기' : 'AI 추천 답글 만들기') }}
+            </button>
+            <div class="emoji-bar" aria-label="자주 쓰는 이모티콘">
               <button
-                v-for="emoji in ['🤍', '❤️', '🩷', '💕', '💗', '🫶', '🥰']"
+                v-for="emoji in (emojiExpanded ? [...QUICK_EMOJIS, ...MORE_EMOJIS] : QUICK_EMOJIS)"
                 :key="emoji"
                 class="emoji-button"
                 type="button"
                 :aria-label="`${emoji} 추가`"
                 @click="insertEmoji(comment, emoji)"
               >{{ emoji }}</button>
+              <button
+                class="emoji-button emoji-more"
+                type="button"
+                :aria-expanded="String(emojiExpanded)"
+                :aria-label="emojiExpanded ? '이모티콘 접기' : '이모티콘 더보기'"
+                @click="emojiExpanded = !emojiExpanded"
+              >
+                <svg v-if="!emojiExpanded" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
             </div>
             <div class="composer-bar">
-              <button
-                class="composer-ai"
-                type="button"
-                :disabled="busy"
-                :aria-busy="aiPending === `reply-${comment.id}` ? 'true' : null"
-                :aria-label="aiPending === `reply-${comment.id}` ? 'AI가 답글을 쓰는 중' : 'AI 답글 만들기'"
-                @click="runAi(
-                  `reply-${comment.id}`,
-                  () => generateComment(comment),
-                  () => comment.draft,
-                  (text) => { comment.draft = text; },
-                  '#commentList .reply-input',
-                )"
-              ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg></button>
               <div class="composer-field">
                 <textarea
                   :ref="(element) => setReplyInput(comment.id, element)"
@@ -1498,17 +1633,15 @@ onUnmounted(() => {
                   placeholder="답글 입력"
                   @input="saveSoon(); autoGrow($event)"
                 ></textarea>
-                <button
-                  class="composer-send"
-                  :class="{ 'is-ready': (comment.draft || '').trim() }"
-                  type="button"
-                  aria-label="확인 후 Instagram에 등록"
-                  :disabled="busy || !(comment.draft || '').trim()"
-                  @click="sendReply(comment)"
-                ><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V5M5 11l7-7 7 7"/></svg></button>
               </div>
+              <button
+                class="composer-send"
+                type="button"
+                aria-label="확인 후 Instagram에 등록"
+                :disabled="busy || !(comment.draft || '').trim()"
+                @click="sendReply(comment)"
+              ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4 21 12 3.4 3.6 3.4 10l12 2-12 2z"/></svg></button>
             </div>
-            <p class="composer-hint">보내기를 누르면 내용 확인 후 Instagram에 한 건만 등록돼요.</p>
           </div>
         </article>
       </div>

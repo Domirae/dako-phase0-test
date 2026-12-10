@@ -109,7 +109,7 @@ def main():
         page.locator(".comments-list-view .comment-row").click()
         assert page.get_by_label("내 답글").input_value() == "기존 초안"
         assert not page.get_by_text("그다음, 답방").is_visible()
-        page.get_by_role("button", name="AI 답글 만들기").click()
+        page.get_by_role("button", name="AI 추천 답글").click()
         confirm_sheet(page, "전송하고 만들기")
         expect(page.get_by_label("내 답글")).to_have_value("감사합니다!")
         page.get_by_role("button", name="확인 후 Instagram에 등록").click()
@@ -222,7 +222,9 @@ def main():
                   comments:[{id:'42', username:'friend', text:'안녕하세요',
                     timestamp:'2026-01-01T10:00:00Z', status:'미답변 후보'}],
                   contacts:{}, history:[]
-                }));"""
+                }));
+                localStorage.setItem('dako-device-credentials-v1',
+                  JSON.stringify({token:'test-token', key:''}));"""
             )
             motion_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
             animated = motion == "no-preference"
@@ -275,7 +277,8 @@ def main():
                 {id:'1', username:'a_user', text:'첫 댓글', timestamp:'2026-01-02T10:00:00Z', status:'미답변 후보'},
                 {id:'2', username:'b_user', text:'둘째 댓글', timestamp:'2026-01-01T10:00:00Z', status:'미답변 후보'}],
               contacts:{}, history:[]
-            }));"""
+            }));
+            localStorage.setItem('dako-device-credentials-v1', JSON.stringify({token:'test-token', key:''}));"""
         )
         swipe_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
         assert swipe_page.evaluate("getComputedStyle(document.documentElement).backgroundColor") == "rgb(0, 0, 0)"
@@ -300,7 +303,8 @@ def main():
               comments:[{id:'7', username:'visitor', text:'예뻐요', timestamp:'2026-01-02T10:00:00Z',
                 status:'답변 있음', replyText:'감사해요'}],
               contacts:{}, history:[]
-            }));"""
+            }));
+            localStorage.setItem('dako-device-credentials-v1', JSON.stringify({token:'test-token', key:''}));"""
         )
         manual_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
         manual_page.locator('.bottom-nav button[data-tab="comments"]').click()
@@ -313,6 +317,24 @@ def main():
         assert stored["contacts"]["visitor"]["done"] is True
         manual.close()
         print("PASS: manual 답방 completion without AI draft")
+
+        login = browser.new_context()
+        login_page = login.new_page()
+        login_page.route("https://graph.facebook.com/**", lambda route: route.fulfill(json={"id": "123", "username": "dako_bubu"}))
+        login_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+        expect(login_page.locator("#home .login-screen")).to_be_visible()
+        expect(login_page.locator("#home .home-summary")).to_have_count(0)
+        login_page.locator("input[name=loginAccountId]").fill("123")
+        login_page.locator("input[name=loginMetaToken]").fill("secret-token")
+        login_page.get_by_role("button", name="연결하기").click()
+        expect(login_page.locator("#notice")).to_contain_text("@dako_bubu 계정에 연결했어요.")
+        expect(login_page.locator(".login-card")).to_have_count(0)
+        expect(login_page.locator("#home .home-summary")).to_be_visible()
+        expect(login_page.locator(".connection-card")).to_contain_text("@dako_bubu 연결됨")
+        assert login_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1')).ig") == "123"
+        assert login_page.evaluate("localStorage.getItem('dako-device-credentials-v1')") is None
+        login.close()
+        print("PASS: inline account login")
 
         offline = browser.new_context()
         offline_page = offline.new_page()
