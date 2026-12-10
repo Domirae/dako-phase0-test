@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { createGeminiClient, createMetaClient } from './lib/social-api.js';
+import Illustration from './components/Illustration.vue';
 
 const OWN_ACCOUNT = 'dako_bubu';
 const BASE_URL = import.meta.env.BASE_URL;
@@ -1126,6 +1127,8 @@ onUnmounted(() => {
     <div id="notice" role="status" :class="{ error: notice.error, floating: commentDetail && currentTab === 'comments', 'on-login': !token && currentTab === 'home' }">
       <Transition name="notice">
         <p v-if="notice.message" :key="String(notice.error)" class="notice-message">
+          <Illustration v-if="notice.error" name="connection-error" :width="36" :float="false" class="notice-art" />
+          <Illustration v-else-if="/연결했어요/.test(notice.message)" name="connection-success" :width="36" :float="false" class="notice-art" />
           <span>{{ notice.message }}</span>
           <button type="button" class="notice-close" aria-label="알림 닫기" @click="clearNotice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         </p>
@@ -1162,12 +1165,8 @@ onUnmounted(() => {
     <section v-show="currentTab === 'home'" id="home">
       <div v-if="!token" class="login-screen">
         <p class="login-wordmark">잇답</p>
-        <svg class="login-hero" viewBox="0 0 220 170" aria-hidden="true">
-          <defs>
-            <linearGradient id="lgBack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b39bff"/><stop offset="1" stop-color="#6c5cff"/></linearGradient>
-            <linearGradient id="lgFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset=".5" stop-color="#ff3d8b"/><stop offset="1" stop-color="#ff9a3d"/></linearGradient>
-            <radialGradient id="lgShine" cx=".3" cy=".25" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-          </defs>
+        <Illustration name="chat-heart" :width="200" class="login-hero-img">
+          <svg class="login-hero" viewBox="0 0 220 170" aria-hidden="true">
           <g>
             <path d="M38 20h70a32 32 0 0 1 32 32v26a32 32 0 0 1-32 32H62l-24 18 4-19a32 32 0 0 1-28-31V52a32 32 0 0 1 32-32Z" fill="url(#lgBack)"/>
             <path d="M38 20h70a32 32 0 0 1 32 32v26a32 32 0 0 1-32 32H62l-24 18 4-19a32 32 0 0 1-28-31V52a32 32 0 0 1 32-32Z" fill="url(#lgShine)"/>
@@ -1176,6 +1175,7 @@ onUnmounted(() => {
             <path d="M137 116s-26-15-26-32a14 14 0 0 1 26-7 14 14 0 0 1 26 7c0 17-26 32-26 32Z" fill="#fff"/>
           </g>
         </svg>
+        </Illustration>
         <h2 class="login-title">인스타그램 계정을<br>연결하고 시작해요</h2>
         <p class="login-sub">댓글 확인부터 AI 답글까지,<br>잇답이 소통을 더 쉽게 도와드릴게요.</p>
         <form class="login-form" @submit.prevent="connectAccount">
@@ -1217,50 +1217,57 @@ onUnmounted(() => {
         </form>
       </div>
       <template v-else>
-        <div class="home-summary">
-          <div class="card-heading">
-            <div>
-              <span class="eyebrow">{{ todayLabel }}</span>
-              <h2 tabindex="-1">오늘의 소통</h2>
-            </div>
-            <p class="home-intro">한 번의 답장으로, 대화를 이어가요.</p>
-            <button id="sync" type="button" :class="{ 'is-syncing': syncProgress.active }" :disabled="busy" @click="run(sync)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
-              {{ syncProgress.active ? '업데이트 중' : '댓글 업데이트' }}
+        <div class="home-summary home-hero">
+          <div class="home-hero-text">
+            <span class="eyebrow">{{ todayLabel }}</span>
+            <h2 tabindex="-1">오늘도<br>좋은 소통을 이어가요! 👋</h2>
+            <p class="home-intro">댓글 답변부터 답방까지,<br>잇답이 더 쉽게 도와드릴게요.</p>
+          </div>
+          <Illustration name="chat-heart" :width="160" class="home-hero-art">
+            <svg class="login-hero home-hero-art" viewBox="0 0 220 170" aria-hidden="true">
+            <path d="M38 20h70a32 32 0 0 1 32 32v26a32 32 0 0 1-32 32H62l-24 18 4-19a32 32 0 0 1-28-31V52a32 32 0 0 1 32-32Z" fill="url(#lgBack)"/>
+            <path d="M104 44h66a34 34 0 0 1 34 34v30a34 34 0 0 1-34 34h-4l6 20-26-20h-42a34 34 0 0 1-34-34V78a34 34 0 0 1 34-34Z" fill="url(#lgFront)"/>
+            <path d="M137 116s-26-15-26-32a14 14 0 0 1 26-7 14 14 0 0 1 26 7c0 17-26 32-26 32Z" fill="#fff"/>
+          </svg>
+          </Illustration>
+          <div class="stat-card">
+            <button type="button" class="stat" @click="commentFilter = '미답변 후보'; openTab('comments')">
+              <span class="stat-label"><span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3-.5L4 20l1.2-4A8 8 0 1 1 20 11.5Z"/><path d="M8.5 11.5h7"/></svg></span>답변 대기</span>
+              <span class="stat-value"><strong aria-hidden="true">{{ shownPending }}</strong><span class="sr-only">{{ pendingCount }}</span><span class="stat-chevron" aria-hidden="true">›</span></span>
             </button>
-          </div>
-          <div class="summary-panel">
-            <div class="summary-label">
-              <span class="summary-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8 8.5 8.5 0 0 1-3-.5L4 20l1.2-4A8 8 0 1 1 20 11.5Z"/><path d="M8 11.5h8"/></svg>
-              </span>
-              <span>지금 이어갈 대화</span>
+            <button type="button" class="stat" @click="openTab('comments'); commentFilter = 'visit'; resetCommentList()">
+              <span class="stat-label"><span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>답방 대기</span>
+              <span class="stat-value"><strong aria-hidden="true">{{ shownContacts }}</strong><span class="sr-only">{{ contactsCount }}</span><span class="stat-chevron" aria-hidden="true">›</span></span>
+            </button>
+            <div class="stat">
+              <span class="stat-label"><span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 20V12M12 20V5M18 20v-9"/></svg></span>처리율</span>
+              <span class="stat-value"><strong>{{ handledPercent }}%</strong></span>
             </div>
-            <div class="stats">
-              <div><strong aria-hidden="true">{{ shownPending }}</strong><span class="sr-only">{{ pendingCount }}</span><small>답변 대기</small></div>
-              <div><strong aria-hidden="true">{{ shownContacts }}</strong><span class="sr-only">{{ contactsCount }}</span><small>답방 대기</small></div>
-            </div>
-            <button class="summary-link" type="button" @click="openTab('comments')">댓글 확인하기 <span aria-hidden="true">→</span></button>
           </div>
-          <p class="hint summary-hint">최근 게시물 10개의 댓글을 기준으로 보여드려요.</p>
+          <button id="sync" type="button" :class="{ 'is-syncing': syncProgress.active }" :disabled="busy" @click="run(sync)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.7 9a7 7 0 0 1 11.6-2L20 12M4 12l2.7 5A7 7 0 0 0 18.3 15"/></svg>
+            {{ syncProgress.active ? '업데이트 중' : '댓글 업데이트' }}
+          </button>
         </div>
         <div class="recent-section">
           <div class="section-heading">
             <h2>최근 받은 댓글</h2>
-            <button class="text-button" type="button" @click="openTab('comments')">전체 보기</button>
+            <button class="text-button" type="button" @click="openTab('comments')">전체 보기 ›</button>
           </div>
+          <Illustration v-if="!recentComments.length" name="empty-inbox" :width="120" class="empty-art" />
           <p v-if="!recentComments.length" class="empty">댓글이 없어요. 위에서 댓글을 업데이트해 주세요.</p>
-          <ul v-else class="comment-list">
+          <ul v-else class="recent-cards">
             <li v-for="(comment, index) in recentComments" :key="comment.id" :style="{ '--i': index }">
-              <button type="button" class="comment-row" @click="openComment(comment, true)">
-                <span class="avatar" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
-                <span class="row-content">
-                  <strong>{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</strong>
-                  <span>{{ comment.text || '댓글 내용이 없습니다.' }}</span>
-                  <small>{{ statusLabel(comment.status) }}</small>
+              <div class="recent-card comment-row" role="button" tabindex="0" @click="openComment(comment, true)" @keydown.enter="openComment(comment, true)">
+                <span class="avatar" :class="`tone-${avatarTone(comment.username)}`" aria-hidden="true">{{ (comment.username || '?').slice(0, 1).toUpperCase() }}</span>
+                <span class="recent-body">
+                  <span class="recent-top"><strong>{{ comment.username ? `@${comment.username}` : '작성자 확인 불가' }}</strong><time>{{ shortTime(comment.timestamp) }}</time></span>
+                  <span class="recent-text">{{ comment.text || '댓글 내용이 없습니다.' }}</span>
+                  <span class="recent-cta">{{ isPending(comment) ? '답변하기 →' : statusLabel(comment.status) }}</span>
+                  <small class="sr-only">{{ statusLabel(comment.status) }}</small>
                 </span>
-                <time>{{ displayTime(comment.timestamp) }}</time>
-              </button>
+                <img v-if="comment.postImage" class="recent-thumb" :src="comment.postImage" alt="" width="64" height="64" loading="lazy" referrerpolicy="no-referrer" @error="comment.postImage = ''">
+              </div>
             </li>
           </ul>
         </div>
@@ -1295,6 +1302,7 @@ onUnmounted(() => {
           </select>
         </label>
       </div>
+      <Illustration v-if="!sortedComments.length" name="empty-inbox" :width="120" class="empty-art" />
       <p v-if="data.comments.length === 0" class="empty">홈에서 댓글을 업데이트해 주세요.</p>
       <p v-else-if="sortedComments.length === 0" class="empty">{{ commentFilter === 'all' ? '해당하는 댓글이 없어요.' : '모두 처리했어요 🎉' }}</p>
       <ul v-else class="comment-list">
@@ -1446,7 +1454,7 @@ onUnmounted(() => {
               :class="{ 'confirmed-hint': comment.sendLock?.state === 'confirmed' || (!comment.sendLock && comment.status === '답변 있음') }"
             >
               <template v-if="!comment.sendLock">인스타그램에 등록됨{{ comment.replyTimestamp ? ` · ${displayTime(comment.replyTimestamp)}` : '' }}</template>
-              <template v-else-if="comment.sendLock.state === 'confirmed'">✓ 등록 및 재조회 확인됨</template>
+              <template v-else-if="comment.sendLock.state === 'confirmed'"><Illustration name="reply-complete" :width="22" :float="false" class="inline-art" />등록 및 재조회 확인됨</template>
               <template v-else>등록 결과 확인 필요: Instagram에서 확인하세요. 중복 등록을 막고 있습니다.</template>
             </p>
             <div v-if="comment.sendLock && comment.sendLock.state !== 'confirmed'" class="suggest">
@@ -1532,7 +1540,10 @@ onUnmounted(() => {
                 {{ contactDone(comment) ? '✓ 답방 완료' : 'AI 추천 초안 · 인스타그램에 직접 남겨주세요' }}
               </p>
             </div>
-            <p v-else-if="contactDone(comment)" class="receipt confirmed-hint">✓ 답방 완료</p>
+            <div v-else-if="contactDone(comment)" class="visit-done">
+              <Illustration name="visit-complete" :width="96" />
+              <p class="receipt confirmed-hint">답방 완료! 오늘도 좋은 소통이었어요</p>
+            </div>
 
             <div v-if="!getEngagement(comment).loading" class="visit-actions">
               <template v-if="contactDone(comment)">
@@ -1574,7 +1585,7 @@ onUnmounted(() => {
                     (text) => { getEngagement(comment).draft = text; },
                     '#commentList .visit-draft',
                   )"
-                ><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg>AI 답방 댓글 만들어줘</button>
+                ><Illustration name="ai-sparkle" :width="24" :float="false" class="inline-art"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg></Illustration>AI 답방 댓글 만들어줘</button>
                 <button
                   type="button"
                   :disabled="commentIndex >= sortedComments.length - 1"
@@ -1599,7 +1610,7 @@ onUnmounted(() => {
                 '#commentList .reply-input',
               )"
             >
-              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg>
+              <Illustration name="ai-sparkle" :width="24" :float="false" class="inline-art"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.2 6.3L20.5 10l-6.3 2.2L12 18.5l-2.2-6.3L3.5 10l6.3-1.7z"/></svg></Illustration>
               {{ aiPending === `reply-${comment.id}` ? 'AI가 답글을 쓰는 중…' : ((comment.draft || '').trim() ? 'AI 추천 답글 다시 만들기' : 'AI 추천 답글 만들기') }}
             </button>
             <div class="emoji-bar" aria-label="자주 쓰는 이모티콘">
@@ -1721,10 +1732,18 @@ onUnmounted(() => {
     </button>
   </nav>
   </Transition>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+            <linearGradient id="lgBack" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b39bff"/><stop offset="1" stop-color="#6c5cff"/></linearGradient>
+            <linearGradient id="lgFront" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7ad9"/><stop offset=".5" stop-color="#ff3d8b"/><stop offset="1" stop-color="#ff9a3d"/></linearGradient>
+            <radialGradient id="lgShine" cx=".3" cy=".25" r=".6"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+          </defs></svg>
+
   <Transition name="splash">
     <div v-if="showSplash" class="splash" role="button" tabindex="0" aria-label="잇답 시작하기" @pointerdown="hideSplash" @keydown.enter.space.esc.prevent="hideSplash">
       <div class="splash-glow" aria-hidden="true"></div>
-      <img class="splash-logo" :src="`${BASE_URL}icons/icon.svg`" alt="" width="104" height="104">
+      <Illustration name="welcome" :width="168" class="splash-art">
+        <img class="splash-logo" :src="`${BASE_URL}icons/icon.svg`" alt="" width="104" height="104">
+      </Illustration>
       <p class="splash-name">잇답</p>
       <p class="splash-line"><span>댓글엔 답장으로,</span><span>마음엔 답방으로.</span></p>
       <p class="splash-skip">화면을 누르면 바로 시작해요</p>

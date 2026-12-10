@@ -769,3 +769,52 @@ button.login-submit svg { width: 20px; height: 20px; }
   .switch { background: #39393d; }
   .login-optional { color: #b3a8ff; }
 }
+
+/* Home dashboard (logged in). */
+#home .home-hero { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; padding-top: 18px; }
+.home-hero-text h2 { margin: 4px 0 8px; color: var(--ink); font-size: clamp(22px, 6vw, 30px); word-break: keep-all; font-weight: 800; line-height: 1.3; letter-spacing: -.035em; }
+.home-hero-text .home-intro { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.home-hero-art { width: clamp(96px, 26vw, 170px); margin: 0; }
+.stat-card {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 18px; padding: 16px 4px;
+  border: 1px solid var(--border); border-radius: 22px; background: var(--surface); box-shadow: 0 10px 30px rgba(108, 92, 255, .08);
+}
+.stat-card .stat { display: grid; gap: 8px; min-height: 0; padding: 4px 12px; border-radius: 0; background: transparent; color: var(--ink); text-align: left; }
+.stat-card .stat + .stat { border-left: 1px solid var(--border); }
+.stat-label { display: flex; align-items: center; gap: 6px; color: var(--text); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.stat-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: rgba(108, 92, 255, .12); color: #6c5cff; }
+.stat-icon svg { width: 15px; height: 15px; }
+.stat-value { display: flex; align-items: center; justify-content: space-between; }
+.stat-value strong { font-size: clamp(24px, 7vw, 30px); font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.stat-chevron { color: var(--muted); font-size: 22px; }
+#home .home-hero #sync { grid-column: 1 / -1; justify-self: end; margin-top: 12px; }
+.recent-cards { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.recent-card.comment-row {
+  display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 18px;
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.recent-card .avatar { flex: 0 0 48px; width: 48px; height: 48px; font-size: 18px; }
+.recent-body { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.recent-top { display: flex; align-items: baseline; gap: 8px; }
+.recent-top strong { color: var(--ink); font-size: 15px; }
+.recent-top time { color: var(--muted); font-size: 12px; }
+.recent-text { overflow: hidden; color: var(--text); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.recent-cta { justify-self: start; margin-top: 2px; padding: 5px 12px; border-radius: 99px; background: rgba(108, 92, 255, .12); color: #5b4bff; font-size: 13px; font-weight: 700; }
+.recent-thumb { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 12px; object-fit: cover; }
+#home .section-heading .text-button { color: #5b4bff; }
+@media (min-width: 760px) { #home .recent-section, #home .home-hero { grid-column: 1 / -1; } }
+@media (prefers-color-scheme: dark) { .recent-cta, .stat-icon { color: #b3a8ff; } #home .section-heading .text-button { color: #b3a8ff; } }
+
+.login-hero-img { margin: 18px 0 10px; }
+
+
+/* 3D illustration placements. */
+.splash-art { position: relative; width: 168px; }
+.empty-art { display: block; margin: 28px auto 0; }
+.inline-art { display: inline-block; width: 22px; height: 22px; vertical-align: -6px; margin-right: 4px; }
+button.ai-wide .inline-art { width: 24px; height: 24px; margin: 0; }
+button.ai-wide img.inline-art { animation: none; }
+.comment-card button.ai-wide[aria-busy="true"] img.inline-art { animation: sync-spin 1.2s linear infinite; }
+.visit-done { display: grid; justify-items: center; gap: 4px; margin-top: 12px; }
+.visit-done .receipt { text-align: center; }
+.notice-art { flex: none; width: 36px; height: 36px; margin: -4px 0; }
