@@ -1538,6 +1538,7 @@ onUnmounted(() => {
                 :class="{ 'is-done': contactDone(comment) }"
                 rows="3"
                 aria-label="답방 추천 댓글"
+                @focus="autoGrow"
                 @input="autoGrow"
               ></textarea>
               <p class="receipt" :class="{ 'confirmed-hint': contactDone(comment) }">
@@ -1646,6 +1647,7 @@ onUnmounted(() => {
                   rows="1"
                   aria-label="내 답글"
                   placeholder="답글 입력"
+                  @focus="autoGrow"
                   @input="saveSoon(); autoGrow($event)"
                 ></textarea>
               </div>

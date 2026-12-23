@@ -287,7 +287,9 @@ button.composer-ai svg { width: 18px; height: 18px; }
 .composer-field { display: flex; flex: 1; align-items: flex-end; min-width: 0; padding: 3px 4px 3px 14px; border: 1px solid var(--border); border-radius: 21px; background: var(--surface); transition: border-color .2s ease; }
 .composer-field:focus-within { border-color: var(--green); }
 textarea.reply-input { flex: 1; min-height: 0; max-height: 140px; margin: 0; padding: 6px 0; border: 0; border-radius: 0; background: transparent; font-size: 16px; line-height: 1.4; resize: none; }
+textarea.reply-input:focus { max-height: min(50dvh, 480px); }
 textarea.reply-input:focus-visible { outline: 0; }
+.composer-field:has(.reply-input:focus-visible) { outline: 3px solid #0095f6; outline-offset: 3px; }
 button.composer-send { flex: none; width: 32px; min-height: 32px; height: 32px; margin-left: 4px; padding: 0; display: grid; place-items: center; border-radius: 50%; transform: scale(0); transition: transform .35s var(--ease-spring), background-color .18s ease; }
 button.composer-send.is-ready { transform: scale(1); }
 button.composer-send:disabled { opacity: 1; }
@@ -670,6 +672,7 @@ textarea.visit-draft, p.visit-draft {
   display: block; width: 100%; min-height: 0; margin: 0; padding: 12px 14px; border: 0; border-radius: 18px;
   background: var(--bubble-them); color: var(--ink); font-size: 16px; line-height: 1.45; resize: none;
 }
+textarea.visit-draft { max-height: min(50dvh, 480px); overflow-y: auto; }
 textarea.visit-draft.is-done { background: var(--bubble-me); color: #fff; }
 .visit-draft-wrap .receipt { margin: 6px 2px 0; text-align: left; }
 .visit-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
