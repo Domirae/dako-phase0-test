@@ -66,9 +66,13 @@ def main():
                 route.fulfill(json={"id": "123", "username": "dako_bubu"})
 
         page.route("https://graph.facebook.com/**", meta)
-        page.route("https://generativelanguage.googleapis.com/**", lambda route: route.fulfill(
-            json={"candidates": [{"content": {"parts": [{"text": "감사합니다!"}]}}]}
-        ))
+        ai_requests = []
+
+        def gemini(route):
+            ai_requests.append(route.request.post_data_json["contents"][0]["parts"])
+            route.fulfill(json={"candidates": [{"content": {"parts": [{"text": "감사합니다!"}]}}]})
+
+        page.route("https://generativelanguage.googleapis.com/**", gemini)
         page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
         assert page.title() == "잇답"
         assert page.locator(".bottom-nav").is_visible()
@@ -76,9 +80,10 @@ def main():
         assert "'unsafe-inline'" not in page.locator(
             'meta[http-equiv="Content-Security-Policy"]'
         ).get_attribute("content")
-        expect(page.locator(".stats strong").first).to_have_text("1")
-        expect(page.locator(".stats")).to_contain_text("답변 대기")
-        expect(page.locator(".stats")).to_contain_text("답방 대기")
+        expect(page.locator(".stat-card strong").first).to_have_text("1")
+        expect(page.locator(".stat-card")).to_contain_text("답변 대기")
+        expect(page.locator(".stat-card")).to_contain_text("답방 대기")
+        expect(page.locator(".stat-card")).to_contain_text("처리율")
         expect(page.locator("#sync")).to_have_text("댓글 업데이트")
         expect(page.locator(".recent-section .comment-row")).to_contain_text("답변 대기")
         expect(page.locator('.bottom-nav button[data-tab="comments"] .nav-badge')).to_contain_text("1")
@@ -112,6 +117,10 @@ def main():
         page.get_by_role("button", name="AI 추천 답글").click()
         confirm_sheet(page, "전송하고 만들기")
         expect(page.get_by_label("내 답글")).to_have_value("감사합니다!")
+        reply_prompt = ai_requests[-1][0]["text"]
+        assert "상대방의 댓글에 직접 반응" in reply_prompt
+        assert '"답장할_상대방의_댓글":"좋아요!"' in reply_prompt
+        assert '"참고용_내_게시글":"사진"' in reply_prompt
         page.get_by_role("button", name="확인 후 Instagram에 등록").click()
         expect(page.locator(".confirm-sheet blockquote")).to_have_text("감사합니다!")
         page.keyboard.press("Escape")
@@ -128,6 +137,10 @@ def main():
         page.get_by_role("button", name="답방 댓글 만들어줘").click()
         confirm_sheet(page)
         expect(page.get_by_label("답방 추천 댓글")).to_have_value("감사합니다!")
+        visit_prompt = ai_requests[-1][0]["text"]
+        assert "상대방의 Instagram 게시글에 새 댓글" in visit_prompt
+        assert '"상대방의_게시글_설명":"따뜻한 거실 사진"' in visit_prompt
+        assert "답장할_상대방의_댓글" not in visit_prompt
         page.get_by_role("button", name="남겼어요").click()
         confirm_sheet(page, "남겼어요")
         expect(page.get_by_text("✓ 답방 완료")).to_be_visible()
@@ -153,8 +166,8 @@ def main():
         expect(page.get_by_role("progressbar", name="답글 확인 진행 상황")).to_be_visible()
         expect(page.locator("#notice")).to_have_text("댓글 업데이트를 완료했습니다.")
         expect(page.locator(".sync-progress")).to_be_hidden()
-        expect(page.locator(".stats strong").first).to_have_text("0")
-        expect(page.locator(".stats .sr-only").first).to_have_text("0")
+        expect(page.locator(".stat-card strong").first).to_have_text("0")
+        expect(page.locator(".stat-card .sr-only").first).to_have_text("0")
         page.locator("#menuToggle").click()
         page.locator('#mainNav button[data-tab="comments"]').click()
         page.locator(".filter-chips button").first.click()
@@ -228,7 +241,7 @@ def main():
             )
             motion_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
             animated = motion == "no-preference"
-            expect(motion_page.locator(".stats strong").first).to_have_text("1")
+            expect(motion_page.locator(".stat-card strong").first).to_have_text("1")
             indicator = motion_page.locator(".nav-indicator")
             assert indicator.evaluate("el => getComputedStyle(el).transform") in ("none", "matrix(1, 0, 0, 1, 0, 0)")
             motion_page.locator('.bottom-nav button[data-tab="comments"]').click()
