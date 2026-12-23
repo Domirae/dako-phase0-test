@@ -47,6 +47,7 @@ def main():
         )
         posts = []
         fail_reply_check = [False]
+        ai_response = ["감사합니다!"]
 
         def meta(route):
             request = route.request
@@ -70,7 +71,7 @@ def main():
 
         def gemini(route):
             ai_requests.append(route.request.post_data_json["contents"][0]["parts"])
-            route.fulfill(json={"candidates": [{"content": {"parts": [{"text": "감사합니다!"}]}}]})
+            route.fulfill(json={"candidates": [{"content": {"parts": [{"text": ai_response[0]}]}}]})
 
         page.route("https://generativelanguage.googleapis.com/**", gemini)
         page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
@@ -114,9 +115,17 @@ def main():
         page.locator(".comments-list-view .comment-row").click()
         assert page.get_by_label("내 답글").input_value() == "기존 초안"
         assert not page.get_by_text("그다음, 답방").is_visible()
+        long_draft = "\n".join(f"답글 {i}: 따뜻한 댓글 정말 감사합니다." for i in range(1, 8))
+        ai_response[0] = long_draft
         page.get_by_role("button", name="AI 추천 답글").click()
         confirm_sheet(page, "전송하고 만들기")
-        expect(page.get_by_label("내 답글")).to_have_value("감사합니다!")
+        reply_field = page.get_by_label("내 답글")
+        expect(reply_field).to_have_value(long_draft)
+        reply_field.focus()
+        assert reply_field.evaluate("el => el.clientHeight >= el.scrollHeight"), "reply should expand to show all seven lines"
+        assert reply_field.evaluate("el => el.clientHeight > 140"), "focused reply should expand beyond its collapsed limit"
+        reply_field.fill("감사합니다!")
+        ai_response[0] = "감사합니다!"
         reply_prompt = ai_requests[-1][0]["text"]
         assert "상대방의 댓글에 직접 반응" in reply_prompt
         assert '"답장할_상대방의_댓글":"좋아요!"' in reply_prompt
@@ -134,9 +143,17 @@ def main():
         expect(page.get_by_text("그다음, 답방")).to_be_visible()
         expect(page.get_by_text("게시글을 불러오지 못했어요.")).to_be_visible()
         page.get_by_label("최신 게시물 설명").fill("따뜻한 거실 사진")
+        ai_response[0] = long_draft
         page.get_by_role("button", name="답방 댓글 만들어줘").click()
         confirm_sheet(page)
-        expect(page.get_by_label("답방 추천 댓글")).to_have_value("감사합니다!")
+        visit_field = page.get_by_label("답방 추천 댓글")
+        expect(visit_field).to_have_value(long_draft)
+        visit_field.focus()
+        assert visit_field.evaluate("el => el.clientHeight >= el.scrollHeight"), "visit draft should expand to show all seven lines"
+        visit_field.fill("\n".join(["긴 댓글"] * 80))
+        assert visit_field.evaluate("el => el.scrollHeight > el.clientHeight"), "very long drafts should remain scrollable"
+        visit_field.fill("감사합니다!")
+        ai_response[0] = "감사합니다!"
         visit_prompt = ai_requests[-1][0]["text"]
         assert "상대방의 Instagram 게시글에 새 댓글" in visit_prompt
         assert '"상대방의_게시글_설명":"따뜻한 거실 사진"' in visit_prompt
