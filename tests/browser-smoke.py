@@ -24,6 +24,128 @@ def swipe_left(page, selector):
     }""", selector)
 
 
+def other_account_smoke(browser):
+    other = browser.new_context()
+    other_page = other.new_page()
+    other_page.add_init_script(
+        """if (!localStorage.getItem('dako-social-v1')) localStorage.setItem('dako-social-v1', JSON.stringify({
+          ig:'456', comments:[], contacts:{}, history:[]
+        }));
+        localStorage.setItem('dako-device-credentials-v1', JSON.stringify({token:'test-token'}));
+        sessionStorage.setItem('itdap-splash-seen', '1');"""
+    )
+    account_name = ["Another_Owner"]
+
+    def other_meta(route):
+        url = route.request.url
+        if "/456/media" in url:
+            route.fulfill(json={"data": [{"id": "88", "caption": "사진"}]})
+        elif "/88/comments" in url:
+            route.fulfill(json={"data": [
+                {"id": "1", "username": "another_owner", "text": "내 댓글", "timestamp": "2026-01-02T10:00:00Z"},
+                {"id": "2", "username": "dako_bubu", "text": "상대 댓글", "timestamp": "2026-01-01T10:00:00Z"},
+            ]})
+        elif "/replies" in url:
+            route.fulfill(json={"data": [{"id": "9", "username": "ANOTHER_OWNER"}]})
+        else:
+            route.fulfill(json={"id": "456", "username": account_name[0]})
+
+    other_page.route("https://graph.facebook.com/**", other_meta)
+    other_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+    expect(other_page.locator(".header-account")).to_have_count(0)
+    other_page.locator("#sync").click()
+    expect(other_page.locator("#notice")).to_have_text("댓글 업데이트를 완료했습니다.")
+    expect(other_page.locator(".header-account")).to_have_text("@Another_Owner")
+    stored = other_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1'))")
+    assert stored["account"] == {"id": "456", "username": "Another_Owner"}
+    assert "another_owner" not in stored["contacts"]
+    assert "dako_bubu" in stored["contacts"]
+    other_page.reload(wait_until="networkidle")
+    expect(other_page.locator(".header-account")).to_have_text("@Another_Owner")
+    other_page.locator('.bottom-nav button[data-tab="comments"]').click()
+    other_page.locator(".filter-chips button").first.click()
+    other_page.locator(".comments-list-view .comment-row").first.click()
+    expect(other_page.get_by_text("그다음, 답방")).to_have_count(0)
+    other_page.get_by_role("button", name="다음 댓글").click()
+    expect(other_page.get_by_text("그다음, 답방")).to_be_visible()
+    other_page.get_by_label("댓글 목록으로 돌아가기").click()
+    other_page.locator('.bottom-nav button[data-tab="home"]').click()
+    account_name[0] = None
+    other_page.locator("#sync").click()
+    expect(other_page.locator("#notice")).to_contain_text("계정 사용자 이름을 확인하지 못했습니다")
+    assert len(other_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1')).comments")) == 2
+    other_page.locator("#menuToggle").click()
+    other_page.locator('#mainNav button[data-tab="settings"]').click()
+    other_page.get_by_label("Instagram 계정 숫자 ID").fill("789")
+    other_page.get_by_label("이 기기에 토큰과 키 저장하기").uncheck()
+    other_page.get_by_role("button", name="설정 적용").click()
+    expect(other_page.locator("#notice")).to_have_text("설정을 적용했습니다.")
+    expect(other_page.locator(".header-account")).to_have_count(0)
+    other_page.locator('.bottom-nav button[data-tab="comments"]').click()
+    other_page.locator(".filter-chips button").first.click()
+    other_page.locator(".comments-list-view .comment-row").first.click()
+    expect(other_page.get_by_text("답방 대상을 확인하려면 홈에서 댓글을 업데이트해 주세요.")).to_be_visible()
+    assert other_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1')).account") is None
+    other.close()
+    print("PASS: arbitrary account sync, own-comment filtering, and persisted identity")
+
+
+def account_login_smoke(browser):
+    login = browser.new_context()
+    login_page = login.new_page()
+    login_page.route("https://graph.facebook.com/**", lambda route: route.fulfill(json={"id": "123", "username": "another_user"}))
+    login_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+    expect(login_page.locator("#home .login-screen")).to_be_visible()
+    expect(login_page.locator("#home .home-summary")).to_have_count(0)
+    login_page.locator("input[name=loginAccountId]").fill("123")
+    login_page.locator("input[name=loginMetaToken]").fill("secret-token")
+    login_page.get_by_role("button", name="연결하기").click()
+    expect(login_page.locator("#notice")).to_contain_text("@another_user 계정에 연결했어요.")
+    expect(login_page.locator(".login-card")).to_have_count(0)
+    expect(login_page.locator("#home .home-summary")).to_be_visible()
+    expect(login_page.locator(".connection-card")).to_contain_text("@another_user 연결됨")
+    stored = login_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1'))")
+    assert stored["ig"] == "123"
+    assert stored["account"] == {"id": "123", "username": "another_user"}
+    assert login_page.evaluate("localStorage.getItem('dako-device-credentials-v1')") is None
+    login.close()
+    print("PASS: inline account login")
+
+
+def setup_guide_smoke(browser):
+    context = browser.new_context(viewport={"width": 375, "height": 850}, reduced_motion="reduce")
+    page = context.new_page()
+    page.add_init_script("sessionStorage.setItem('itdap-splash-seen', '1')")
+    page.route("https://graph.facebook.com/**", lambda route: route.fulfill(json={"id": "123", "username": "owner"}))
+    page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
+    page.locator("input[name=loginAccountId]").fill("123")
+    page.locator("input[name=loginMetaToken]").fill("test-token")
+    page.get_by_role("button", name="계정 연결 방법 알아보기").click()
+    expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_focused()
+    expect(page.get_by_text("계정과 Facebook 페이지 준비")).to_be_visible()
+    expect(page.get_by_text("토큰과 키는 비밀번호처럼 보관하세요")).to_be_visible()
+    assert page.locator("#guide a").count() >= 5
+    for width in (320, 375, 768):
+        page.set_viewport_size({"width": width, "height": 850})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"guide overflow at {width}"
+    page.set_viewport_size({"width": 375, "height": 850})
+    page.go_back()
+    expect(page.locator("input[name=loginAccountId]")).to_have_value("123")
+    expect(page.locator("input[name=loginMetaToken]")).to_have_value("test-token")
+    expect(page.get_by_role("button", name="계정 연결 방법 알아보기")).to_be_focused()
+    page.get_by_role("button", name="연결하기").click()
+    expect(page.locator(".connection-card")).to_contain_text("@owner")
+    page.locator("#menuToggle").click()
+    page.locator('#mainNav button[data-tab="settings"]').click()
+    page.get_by_role("button", name="계정 연결 가이드").click()
+    expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_visible()
+    page.locator(".guide-back").click()
+    expect(page.get_by_role("heading", name="설정")).to_be_visible()
+    expect(page.get_by_role("button", name="계정 연결 가이드")).to_be_focused()
+    context.close()
+    print("PASS: setup guide navigation, preserved inputs, and responsive layout")
+
+
 def main():
     errors = []
     with sync_playwright() as playwright:
@@ -35,7 +157,7 @@ def main():
         page.on("dialog", lambda dialog: dialog.accept())
         page.add_init_script(
             """localStorage.setItem('dako-social-v1', JSON.stringify({
-              ig: '123', style: '친절하게', model: 'test-model',
+              ig: '123', account: {id:'123', username:'dako_bubu'}, style: '친절하게', model: 'test-model',
               comments: [{id:'42', username:'friend', text:'좋아요!',
                 timestamp:'2026-01-01T10:00:00Z', status:'미답변 후보',
                 postCaption:'사진', postUrl:'https://www.instagram.com/p/test/',
@@ -330,6 +452,7 @@ def main():
         manual_page = manual.new_page()
         manual_page.add_init_script(
             """localStorage.setItem('dako-social-v1', JSON.stringify({
+              ig:'123', account:{id:'123', username:'owner'},
               comments:[{id:'7', username:'visitor', text:'예뻐요', timestamp:'2026-01-02T10:00:00Z',
                 status:'답변 있음', replyText:'감사해요'}],
               contacts:{}, history:[]
@@ -348,24 +471,9 @@ def main():
         manual.close()
         print("PASS: manual 답방 completion without AI draft")
 
-        login = browser.new_context()
-        login_page = login.new_page()
-        login_page.route("https://graph.facebook.com/**", lambda route: route.fulfill(json={"id": "123", "username": "dako_bubu"}))
-        login_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
-        expect(login_page.locator("#home .login-screen")).to_be_visible()
-        expect(login_page.locator("#home .home-summary")).to_have_count(0)
-        login_page.locator("input[name=loginAccountId]").fill("123")
-        login_page.locator("input[name=loginMetaToken]").fill("secret-token")
-        login_page.get_by_role("button", name="연결하기").click()
-        expect(login_page.locator("#notice")).to_contain_text("@dako_bubu 계정에 연결했어요.")
-        expect(login_page.locator(".login-card")).to_have_count(0)
-        expect(login_page.locator("#home .home-summary")).to_be_visible()
-        expect(login_page.locator(".connection-card")).to_contain_text("@dako_bubu 연결됨")
-        assert login_page.evaluate("JSON.parse(localStorage.getItem('dako-social-v1')).ig") == "123"
-        assert login_page.evaluate("localStorage.getItem('dako-device-credentials-v1')") is None
-        login.close()
-        print("PASS: inline account login")
-
+        setup_guide_smoke(browser)
+        account_login_smoke(browser)
+        other_account_smoke(browser)
         offline = browser.new_context()
         offline_page = offline.new_page()
         offline_page.goto("http://127.0.0.1:4173/", wait_until="networkidle")

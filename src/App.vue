@@ -3,13 +3,14 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { createGeminiClient, createMetaClient } from './lib/social-api.js';
 import { buildReplyPrompt, buildVisitPrompt } from './lib/ai-prompts.js';
 import Illustration from './components/Illustration.vue';
+import SetupGuide from './components/SetupGuide.vue';
 
-const OWN_ACCOUNT = 'dako_bubu';
 const BASE_URL = import.meta.env.BASE_URL;
 const STORE = 'dako-social-v1';
 const SECRET_STORE = 'dako-device-credentials-v1';
 const EMPTY_DATA = {
   ig: '',
+  account: null,
   style: '',
   model: 'gemini-3.1-flash-lite',
   comments: [],
@@ -41,7 +42,11 @@ const accountIdInput = ref(data.ig);
 const styleInput = ref(data.style);
 const modelInput = ref(data.model);
 const rememberKeys = ref(Boolean(token.value || key.value));
-const connectedUsername = ref('');
+const connectedUsername = computed(() => (
+  data.account?.id === data.ig && typeof data.account.username === 'string'
+    ? data.account.username
+    : ''
+));
 const loginHelp = ref('');
 const LOGIN_FIELDS = [
   {
@@ -73,7 +78,8 @@ const commentIndex = ref(0);
 const pinnedCommentId = ref(null);
 const replyInputElements = new Map();
 const engagementDrafts = reactive({});
-const TAB_ORDER = ['home', 'comments', 'history', 'settings'];
+const TAB_ORDER = ['home', 'comments', 'history', 'settings', 'guide'];
+let guideReturnTab = 'home';
 const BOTTOM_TABS = ['home', 'comments', 'history'];
 const reducedMotion = typeof window.matchMedia === 'function'
   ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -382,8 +388,8 @@ const handledPercent = computed(() => (data.comments.length
 
 async function syncComments() {
   const account = await meta(data.ig, { fields: 'id,username' });
-  if (account.username?.toLowerCase() !== OWN_ACCOUNT) {
-    throw new Error(`연결 계정이 ${OWN_ACCOUNT}인지 확인하세요.`);
+  if (typeof account.username !== 'string' || !account.username.trim()) {
+    throw new Error('계정 사용자 이름을 확인하지 못했습니다. Instagram 연결과 권한을 확인하세요.');
   }
 
   syncProgress.phase = '게시물 확인';
@@ -429,6 +435,7 @@ async function syncComments() {
     syncProgress.done = index + 1;
   }
 
+  data.account = { id: data.ig, username: account.username };
   data.comments = fresh;
   if (!save()) throw new Error('댓글을 저장하지 못했습니다. 저장 공간을 확인하세요.');
   const trackedComments = data.comments;
@@ -734,7 +741,8 @@ async function completeContact(comment) {
 }
 
 function canVisit(comment) {
-  return Boolean(comment.username && comment.username.toLowerCase() !== OWN_ACCOUNT);
+  return Boolean(connectedUsername.value && comment.username
+    && comment.username.toLowerCase() !== connectedUsername.value.toLowerCase());
 }
 
 function contactDone(comment) {
@@ -836,6 +844,7 @@ function autoGrow(event) {
 
 function openTab(tab) {
   if (commentDetail.value && history.state?.itdapComment) history.replaceState(null, '');
+  if (currentTab.value === 'guide' && history.state?.itdapGuide) history.replaceState(null, '');
   currentTab.value = tab;
   menuOpen.value = false;
   commentDetail.value = false;
@@ -849,6 +858,18 @@ function openTab(tab) {
   nextTick(() => {
     document.querySelector(`#${tab} h2`)?.focus({ preventScroll: true });
   });
+}
+
+function openGuide() {
+  guideReturnTab = currentTab.value;
+  history.pushState({ itdapGuide: true }, '');
+  openTab('guide');
+  nextTick(() => window.scrollTo(0, 0));
+}
+
+function closeGuide() {
+  if (history.state?.itdapGuide) history.back();
+  else openTab(guideReturnTab);
 }
 
 function openComment(comment, fromHome = false) {
@@ -877,6 +898,12 @@ function closeComment() {
 }
 
 function onHistoryChange() {
+  if (currentTab.value === 'guide' && !history.state?.itdapGuide) {
+    openTab(guideReturnTab);
+    nextTick(() => document.getElementById(
+      guideReturnTab === 'settings' ? 'settingsGuideLink' : 'setupGuideLink',
+    )?.focus({ preventScroll: true }));
+  }
   if (commentDetail.value && !history.state?.itdapComment) {
     commentDetail.value = false;
     clearNotice();
@@ -952,6 +979,7 @@ async function saveSettings() {
     showNotice('기기에 저장하지 못했습니다. 브라우저 저장 설정을 확인하세요.', true);
     return false;
   }
+  if (data.ig !== accountId) data.account = null;
   data.ig = accountId;
   data.style = styleInput.value.trim();
   data.model = modelInput.value.trim();
@@ -975,9 +1003,13 @@ async function connectAccount() {
   }
   if (!(await saveSettings())) return;
   await run(async () => {
-    const account = await meta(data.ig, { fields: 'username' });
-    connectedUsername.value = account.username || '';
-    showNotice(account.username ? `@${account.username} 계정에 연결했어요.` : '계정에 연결했어요.');
+    const account = await meta(data.ig, { fields: 'id,username' });
+    if (typeof account.username !== 'string' || !account.username.trim()) {
+      throw new Error('계정 사용자 이름을 확인하지 못했습니다. Instagram 연결과 권한을 확인하세요.');
+    }
+    data.account = { id: data.ig, username: account.username };
+    if (!save()) throw new Error('계정 정보를 저장하지 못했습니다. 저장 공간을 확인하세요.');
+    showNotice(`@${account.username} 계정에 연결했어요.`);
   });
 }
 
@@ -1124,7 +1156,7 @@ onUnmounted(() => {
       <img class="brand-mark" :src="`${BASE_URL}icons/icon.svg`" alt="" aria-hidden="true">
       <span>잇답</span>
     </div>
-    <span class="header-account">@{{ OWN_ACCOUNT }}</span>
+    <span v-if="connectedUsername" class="header-account">@{{ connectedUsername }}</span>
   </header>
 
   <main id="mainContent" :style="{ '--nav-dir': navDirection }">
@@ -1218,6 +1250,7 @@ onUnmounted(() => {
             계정 연결하기
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
           </button>
+          <button id="setupGuideLink" type="button" class="guide-link" @click="openGuide">계정 연결 방법 알아보기 →</button>
         </form>
       </div>
       <template v-else>
@@ -1466,6 +1499,9 @@ onUnmounted(() => {
             </div>
           </template>
 
+          <p v-if="!connectedUsername && (comment.sendLock?.state === 'confirmed' || comment.status === '답변 있음')" class="hint">
+            답방 대상을 확인하려면 홈에서 댓글을 업데이트해 주세요.
+          </p>
           <section
             v-if="canVisit(comment) && (comment.sendLock?.state === 'confirmed' || comment.status === '답변 있음')"
             class="visit-panel"
@@ -1713,8 +1749,13 @@ onUnmounted(() => {
         <button class="secondary" type="button" @click="forgetKeys">저장된 토큰과 키 삭제</button>
         <p class="hint">저장을 선택하지 않으면 키와 토큰은 화면을 닫거나 새로고침할 때 사라집니다. 계정 ID와 말투는 이 기기에 저장됩니다.</p>
         <p class="hint">무료 티어·결제 상태를 먼저 확인하세요. Google에 전송하는 댓글과 사진은 제품 개선에 사용될 수 있습니다.</p>
+        <button id="settingsGuideLink" type="button" class="secondary" @click="openGuide">계정 연결 가이드</button>
       </div>
     </section>
+    </Transition>
+
+    <Transition name="view">
+      <SetupGuide v-show="currentTab === 'guide'" @back="closeGuide" />
     </Transition>
   </main>
 
