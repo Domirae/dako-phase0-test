@@ -1150,6 +1150,7 @@ onUnmounted(() => {
   <header>
     <button
       id="menuToggle"
+      v-show="currentTab !== 'guide'"
       class="menu-toggle"
       type="button"
       :aria-label="menuOpen ? '메뉴 닫기' : '메뉴 열기'"
