@@ -749,15 +749,20 @@ button.guide-back:not(:disabled):active { background: transparent; }
 .guide-intro { color: var(--muted); line-height: 1.7; }
 .guide-note { margin: 24px 0; padding: 18px 20px; border-radius: 16px; background: var(--accent-soft); }
 .guide-note p { margin: 6px 0 0; font-size: 14px; }
-.guide-steps { margin: 0; padding: 0; list-style: none; }
-.guide-steps .card { margin: 12px 0; }
+.guide-progress-label { margin-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 700; }
+.guide-progress { display: block; width: 100%; height: 8px; accent-color: var(--green); }
+.guide-step { margin: 16px 0; }
 .guide-step-number { display: block; margin-bottom: 8px; color: var(--green-dark); font-size: 13px; font-weight: 800; }
 .setup-guide h3 { margin-bottom: 10px; color: var(--ink); font-size: 18px; }
 .setup-guide p, .setup-guide li { overflow-wrap: anywhere; }
-.guide-steps p, .guide-security p, .guide-troubleshooting li { font-size: 14px; line-height: 1.7; }
-.guide-steps a { display: block; width: fit-content; margin-top: 10px; font-size: 14px; }
-.guide-troubleshooting ul { margin: 0; padding-left: 20px; }
-.guide-done { width: 100%; }
+.guide-step p, .guide-step li, .guide-security p { font-size: 14px; line-height: 1.7; }
+.guide-step ol { padding-left: 22px; }
+.guide-step li { margin-bottom: 12px; }
+.guide-step a { display: block; width: fit-content; margin-top: 10px; font-size: 14px; }
+.guide-step pre { overflow-x: auto; padding: 12px; border-radius: 10px; background: var(--fill); font-size: 12px; }
+.guide-tip { padding: 12px; border-radius: 10px; background: var(--fill); }
+.guide-actions { display: flex; gap: 10px; margin-top: 24px; }
+.guide-actions button { flex: 1; min-width: 0; }
 label.login-toggle { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 6px; padding: 0 18px; color: var(--text); font-size: 15px; font-weight: 600; cursor: pointer; }
 label.login-toggle input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .switch { position: relative; flex: none; width: 50px; height: 30px; border-radius: 15px; background: #d1d1d6; transition: background-color .25s ease; }

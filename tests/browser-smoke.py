@@ -124,10 +124,27 @@ def setup_guide_smoke(browser):
     expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_focused()
     expect(page.get_by_text("계정과 Facebook 페이지 준비")).to_be_visible()
     expect(page.get_by_text("토큰과 키는 비밀번호처럼 보관하세요")).to_be_visible()
-    assert page.locator("#guide a").count() >= 5
+    expect(page.get_by_role("progressbar", name="연결 가이드 진행 상황")).to_have_attribute("value", "1")
+    expect(page.get_by_role("button", name="이전 단계")).to_be_disabled()
     for width in (320, 375, 768):
         page.set_viewport_size({"width": width, "height": 850})
-        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"guide overflow at {width}"
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"guide overflow at step 1, width {width}"
+    steps = [
+        ("Meta 개발자 앱과 권한 준비", "pages_show_list"),
+        ("Instagram 계정 ID와 토큰 확인", "하나의 토큰으로 두 기능이 모두 동작하는지는"),
+        ("잇답에서 연결 확인", "각각 확인해야 해요"),
+        ("Gemini API 키 준비", "Google AI Studio API 키 열기"),
+    ]
+    for index, (title, text) in enumerate(steps, start=2):
+        page.get_by_role("button", name="다음 단계").click()
+        expect(page.get_by_role("heading", name=title)).to_be_focused()
+        expect(page.get_by_text(text, exact=False).first).to_be_visible()
+        expect(page.get_by_role("progressbar", name="연결 가이드 진행 상황")).to_have_attribute("value", str(index))
+        for width in (320, 375, 768):
+            page.set_viewport_size({"width": width, "height": 850})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"guide overflow at step {index}, width {width}"
+    page.get_by_role("button", name="이전 단계").click()
+    expect(page.get_by_role("heading", name="잇답에서 연결 확인")).to_be_focused()
     page.set_viewport_size({"width": 375, "height": 850})
     page.go_back()
     expect(page.locator("input[name=loginAccountId]")).to_have_value("123")
@@ -139,7 +156,9 @@ def setup_guide_smoke(browser):
     page.locator('#mainNav button[data-tab="settings"]').click()
     page.get_by_role("button", name="계정 연결 가이드").click()
     expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_visible()
-    page.locator(".guide-back").click()
+    page.get_by_role("button", name="다음 단계").click()
+    expect(page.get_by_role("heading", name="Gemini API 키 준비")).to_be_visible()
+    page.locator(".guide-actions").get_by_role("button", name="돌아가기").click()
     expect(page.get_by_role("heading", name="설정")).to_be_visible()
     expect(page.get_by_role("button", name="계정 연결 가이드")).to_be_focused()
     context.close()
