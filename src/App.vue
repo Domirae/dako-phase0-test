@@ -1831,7 +1831,7 @@ onUnmounted(() => {
     </div>
   </Transition>
 
-  <nav class="bottom-nav" aria-label="하단 메뉴">
+  <nav v-show="currentTab !== 'guide'" class="bottom-nav" aria-label="하단 메뉴">
     <div class="bottom-nav-track" :style="{ '--nav-index': indicatorIndex }">
     <span class="nav-indicator" :class="{ 'is-hidden': !BOTTOM_TABS.includes(currentTab) }" aria-hidden="true"></span>
     <button v-for="tab in [
