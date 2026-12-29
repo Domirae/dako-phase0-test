@@ -5,6 +5,13 @@ defineEmits(['back']);
 
 const step = ref(0);
 const stepHeading = ref(null);
+const promptInput = ref(null);
+const copyStatus = ref('');
+const guideUrl = new URL(import.meta.env.BASE_URL, window.location.href);
+guideUrl.search = '';
+guideUrl.hash = 'guide';
+const musePrompt = `이 가이드를 읽고 Instagram 계정 연결을 단계별로 도와줘: ${guideUrl.href}
+토큰, API 키, 비밀번호, 인증 코드는 묻거나 기록하지 말아줘. 로그인이나 비밀정보가 표시되는 단계에서는 멈추고 내가 직접 처리하도록 알려줘. 권한 변경 전에 설명하고 내 확인을 받아줘.`;
 const titles = [
   '계정과 Facebook 페이지 준비',
   'Meta 개발자 앱과 권한 준비',
@@ -19,6 +26,17 @@ function moveStep(direction) {
   step.value = next;
   nextTick(() => stepHeading.value?.focus());
 }
+
+async function copyMusePrompt() {
+  try {
+    await navigator.clipboard.writeText(musePrompt);
+    copyStatus.value = '안내 문구를 복사했어요. Muse 채팅에 붙여넣어 주세요.';
+  } catch {
+    copyStatus.value = '자동 복사하지 못했어요. 아래 안내 문구를 직접 선택해 복사해 주세요.';
+    promptInput.value?.focus();
+    promptInput.value?.select();
+  }
+}
 </script>
 
 <template>
@@ -27,6 +45,20 @@ function moveStep(direction) {
     <p class="guide-eyebrow">시작하기 전에</p>
     <h2 id="guideHeading" tabindex="-1">Instagram 연결 가이드</h2>
     <p class="guide-intro">Meta에서 계정 ID와 토큰을 준비해요. 처음 설정할 때는 컴퓨터를 이용하면 편해요.</p>
+
+    <section class="card guide-muse" aria-labelledby="museHeading">
+      <h3 id="museHeading">Muse와 함께 진행하기</h3>
+      <ol>
+        <li>아래 안내 문구를 복사해 Muse 채팅에 붙여넣고 도움을 요청해요. 링크를 따라 가이드를 열어 단계별로 진행합니다.</li>
+        <li>로그인, 토큰 발급 또는 API 키가 표시되는 단계에서는 Muse 작업을 멈추고, Muse가 접근할 수 없는 브라우저에서 직접 처리해요.</li>
+        <li>권한을 변경하거나 요청을 실행하기 전에는 내용을 직접 확인해요. Muse의 안내가 공식 문서와 다르면 공식 문서를 확인해 주세요.</li>
+      </ol>
+      <p class="guide-tip"><strong>중요:</strong> 비밀번호, 인증 코드, Meta 토큰, Gemini API 키를 Muse 채팅에 입력하거나 스크린샷으로 보내지 마세요. 화면에 표시된 정보도 AI나 확장 프로그램에 노출될 수 있어요.</p>
+      <label for="musePrompt">Muse에게 보낼 안내 문구</label>
+      <textarea id="musePrompt" ref="promptInput" :value="musePrompt" rows="5" readonly></textarea>
+      <button type="button" class="secondary" @click="copyMusePrompt">안내 문구 복사</button>
+      <p v-if="copyStatus" class="guide-copy-status" role="status">{{ copyStatus }}</p>
+    </section>
 
     <div class="guide-note">
       <strong>시작하기 전에 확인해 주세요</strong>

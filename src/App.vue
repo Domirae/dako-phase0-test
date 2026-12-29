@@ -65,7 +65,7 @@ const LOGIN_FIELDS = [
     help: 'AI 추천 답글을 만들 때만 필요해요. 나중에 설정에서 입력해도 돼요.',
   },
 ];
-const currentTab = ref('home');
+const currentTab = ref(location.hash === '#guide' ? 'guide' : 'home');
 const menuOpen = ref(false);
 const busy = ref(false);
 const notice = reactive({ message: '', error: false });
@@ -99,7 +99,7 @@ let confirmResolve = null;
 let confirmReturnFocus = null;
 const swipedId = ref(null);
 const SPLASH_KEY = 'itdap-splash-seen';
-const showSplash = ref(!sessionStorage.getItem(SPLASH_KEY));
+const showSplash = ref(currentTab.value !== 'guide' && !sessionStorage.getItem(SPLASH_KEY));
 let splashTimer;
 function hideSplash(event) {
   clearTimeout(splashTimer);
@@ -844,7 +844,11 @@ function autoGrow(event) {
 
 function openTab(tab) {
   if (commentDetail.value && history.state?.itdapComment) history.replaceState(null, '');
-  if (currentTab.value === 'guide' && history.state?.itdapGuide) history.replaceState(null, '');
+  if (currentTab.value === 'guide' && tab !== 'guide' && (history.state?.itdapGuide || location.hash === '#guide')) {
+    const url = new URL(location.href);
+    if (url.hash === '#guide') url.hash = '';
+    history.replaceState(null, '', url);
+  }
   currentTab.value = tab;
   menuOpen.value = false;
   commentDetail.value = false;
@@ -862,7 +866,7 @@ function openTab(tab) {
 
 function openGuide() {
   guideReturnTab = currentTab.value;
-  history.pushState({ itdapGuide: true }, '');
+  history.pushState({ itdapGuide: true }, '', '#guide');
   openTab('guide');
   nextTick(() => window.scrollTo(0, 0));
 }
@@ -898,7 +902,11 @@ function closeComment() {
 }
 
 function onHistoryChange() {
-  if (currentTab.value === 'guide' && !history.state?.itdapGuide) {
+  const isGuideEntry = history.state?.itdapGuide || location.hash === '#guide';
+  if (isGuideEntry && currentTab.value !== 'guide') {
+    guideReturnTab = currentTab.value;
+    openTab('guide');
+  } else if (currentTab.value === 'guide' && !isGuideEntry) {
     openTab(guideReturnTab);
     nextTick(() => document.getElementById(
       guideReturnTab === 'settings' ? 'settingsGuideLink' : 'setupGuideLink',

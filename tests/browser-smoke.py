@@ -115,7 +115,13 @@ def account_login_smoke(browser):
 def setup_guide_smoke(browser):
     context = browser.new_context(viewport={"width": 375, "height": 850}, reduced_motion="reduce")
     page = context.new_page()
-    page.add_init_script("sessionStorage.setItem('itdap-splash-seen', '1')")
+    page.add_init_script("""sessionStorage.setItem('itdap-splash-seen', '1');
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+        writeText: async (value) => {
+          if (window.failCopy) throw new Error('clipboard unavailable');
+          window.copiedText = value;
+        }
+      }});""")
     page.route("https://graph.facebook.com/**", lambda route: route.fulfill(json={"id": "123", "username": "owner"}))
     page.goto("http://127.0.0.1:4173/", wait_until="networkidle")
     page.locator("input[name=loginAccountId]").fill("123")
@@ -124,6 +130,17 @@ def setup_guide_smoke(browser):
     expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_focused()
     expect(page.get_by_text("계정과 Facebook 페이지 준비")).to_be_visible()
     expect(page.get_by_text("토큰과 키는 비밀번호처럼 보관하세요")).to_be_visible()
+    expect(page.get_by_role("heading", name="Muse와 함께 진행하기")).to_be_visible()
+    page.get_by_role("button", name="안내 문구 복사").click()
+    expect(page.get_by_role("status").filter(has_text="안내 문구를 복사했어요")).to_be_visible()
+    copied = page.evaluate("window.copiedText")
+    assert "http://127.0.0.1:4173/#guide" in copied
+    assert "토큰, API 키, 비밀번호, 인증 코드" in copied
+    assert "test-token" not in copied
+    page.evaluate("window.failCopy = true")
+    page.get_by_role("button", name="안내 문구 복사").click()
+    expect(page.get_by_role("status").filter(has_text="직접 선택해 복사")).to_be_visible()
+    expect(page.get_by_label("Muse에게 보낼 안내 문구")).to_be_focused()
     expect(page.get_by_role("progressbar", name="연결 가이드 진행 상황")).to_have_attribute("value", "1")
     expect(page.get_by_role("button", name="이전 단계")).to_be_disabled()
     for width in (320, 375, 768):
@@ -150,6 +167,10 @@ def setup_guide_smoke(browser):
     expect(page.locator("input[name=loginAccountId]")).to_have_value("123")
     expect(page.locator("input[name=loginMetaToken]")).to_have_value("test-token")
     expect(page.get_by_role("button", name="계정 연결 방법 알아보기")).to_be_focused()
+    page.go_forward()
+    expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_visible()
+    page.go_back()
+    expect(page.locator("input[name=loginMetaToken]")).to_have_value("test-token")
     page.get_by_role("button", name="연결하기").click()
     expect(page.locator(".connection-card")).to_contain_text("@owner")
     page.locator("#menuToggle").click()
@@ -163,6 +184,24 @@ def setup_guide_smoke(browser):
     expect(page.get_by_role("button", name="계정 연결 가이드")).to_be_focused()
     context.close()
     print("PASS: setup guide navigation, preserved inputs, and responsive layout")
+
+
+def direct_guide_smoke(browser):
+    context = browser.new_context(viewport={"width": 375, "height": 850}, reduced_motion="reduce")
+    page = context.new_page()
+    page.goto("http://127.0.0.1:4173/?utm_source=test#guide", wait_until="networkidle")
+    expect(page.get_by_role("heading", name="Instagram 연결 가이드")).to_be_visible()
+    expect(page.locator(".splash")).to_have_count(0)
+    prompt = page.get_by_label("Muse에게 보낼 안내 문구").input_value()
+    assert "http://127.0.0.1:4173/#guide" in prompt
+    assert "utm_source" not in prompt
+    page.locator(".guide-back").click()
+    expect(page.locator("#home .login-screen")).to_be_visible()
+    assert page.evaluate("location.hash") == ""
+    page.reload(wait_until="networkidle")
+    expect(page.locator("#home .login-screen")).to_be_visible()
+    context.close()
+    print("PASS: direct guide link and returning to login")
 
 
 def main():
@@ -491,6 +530,7 @@ def main():
         print("PASS: manual 답방 completion without AI draft")
 
         setup_guide_smoke(browser)
+        direct_guide_smoke(browser)
         account_login_smoke(browser)
         other_account_smoke(browser)
         offline = browser.new_context()

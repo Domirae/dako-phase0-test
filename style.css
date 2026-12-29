@@ -747,6 +747,12 @@ button.guide-back:not(:disabled):active { background: transparent; }
 .guide-eyebrow { margin-bottom: 6px; color: var(--green-dark); font-size: 13px; font-weight: 700; }
 .setup-guide h2 { margin-bottom: 12px; font-size: clamp(26px, 7vw, 34px); }
 .guide-intro { color: var(--muted); line-height: 1.7; }
+.guide-muse ol { padding-left: 22px; }
+.guide-muse li, .guide-muse p { font-size: 14px; line-height: 1.7; }
+.guide-muse li { margin-bottom: 10px; }
+.guide-muse textarea { min-height: 120px; }
+.guide-muse button { width: 100%; }
+.guide-copy-status { margin: 10px 0 0; color: var(--green-dark); }
 .guide-note { margin: 24px 0; padding: 18px 20px; border-radius: 16px; background: var(--accent-soft); }
 .guide-note p { margin: 6px 0 0; font-size: 14px; }
 .guide-progress-label { margin-bottom: 6px; color: var(--muted); font-size: 13px; font-weight: 700; }
